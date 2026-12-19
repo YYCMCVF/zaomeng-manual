@@ -108,8 +108,6 @@ body.theme-desk button.on{background:#ff7549;color:#fff}
   <div class="badge">原型 · 效果预览</div>
 </div>
 <nav class="products" id="products"></nav>
-<div id="hotspots"></div>
-<div id="card"><button class="close" id="cardClose">×</button><h3 id="cardTitle"></h3><p id="cardText"></p></div>
 <div class="panel">
   <div class="row"><label>爆炸视图</label><input type="range" id="explode" min="0" max="100" value="0"><span id="explodeVal">0%</span></div>
   <div class="btns">
@@ -281,7 +279,6 @@ function init(scene,product){
   $('pname').textContent=name;
   $('pinfo').textContent=(product?product.partCount:meshes.length)+' 个零件 · 拖动旋转 · 拉滑杆看爆炸视图';
   document.title=name+' · 3D交互展示';
-  makeHotspots(product);
   $('loading').classList.add('hide');
   // 开场动画：自动旋转 + 爆炸一下再合上，立刻看出效果
   setTimeout(function(){animateExplode(0.85,1400,function(){setTimeout(function(){animateExplode(0,1600);},650);});},450);
@@ -327,11 +324,9 @@ function init(scene,product){
     else if(themeIdx===2){keyLight.intensity=0.85;fillLight.color.set(0x33ccff);}
     else{keyLight.intensity=0.75;fillLight.color.set(0x9fbaff);}
   });
-  $('cardClose').addEventListener('click',function(){$('card').classList.remove('show');});
   (function loop(){
     if(autoRotate&&!drag)pivot.rotation.y+=0.004;
     renderer.render(scene3,camera);
-    projectHotspots();
     requestAnimationFrame(loop);
   })();
 }
