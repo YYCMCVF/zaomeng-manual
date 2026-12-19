@@ -1,0 +1,64 @@
+/* =========================================================================
+ * tokens.css — 设计系统变量（单一事实来源）
+ * 视觉规范：奶油底 #FAF8F2 / 深绿 #1E563E / 浅分隔线 #e3e0d6
+ * 大圆角、单手友好、手机三尺寸适配、安全区 inset。
+ * 本文件仅定义 :root 变量，不输出任何样式规则。
+ * ========================================================================= */
+
+:root {
+  /* ---- 色彩 ---- */
+  --bg-cream: #FAF8F2;          /* 全局页面背景，护眼奶油色 */
+  --bg-card: #FFFFFF;           /* 卡片 / 浮层 / 底部栏背景 */
+  --primary-deep-green: #1E563E;/* 主按钮、选中态、强调标签 */
+  --primary-light: #E6F2EA;     /* 选中背景、浅底标签 */
+  --accent-moss: #3A7D5D;       /* 悬停 / 按下加深、次要强调 */
+  --text-primary: #1F2937;      /* 标题、正文 */
+  --text-secondary: #6B7280;    /* 辅助说明、货号、时间 */
+  --text-tertiary: #9CA3AF;     /* 占位符、禁用态 */
+  --border-soft: #EDE9E1;       /* 分割线、卡片边框 */
+  --divider: #e3e0d6;            /* 浅分隔线（与现有项目保持一致） */
+  --status-warn: #F59E0B;       /* 提示 */
+  --status-error: #EF4444;       /* 错误、删除 */
+  --shadow-color: rgba(30, 86, 62, 0.06);
+
+  /* ---- 字体 ---- */
+  --font-family: "PingFang SC", "Noto Sans SC", system-ui, -apple-system,
+    "Microsoft YaHei", sans-serif;
+  --fs-h1: 20px;
+  --fs-h2: 17px;
+  --fs-h3: 15px;
+  --fs-body: 14px;
+  --fs-caption: 12px;
+  --fs-small: 11px;
+
+  /* ---- 间距（基础单位 4px）---- */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+
+  /* ---- 圆角 ---- */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+  --radius-xl: 24px;
+  --radius-full: 999px;
+
+  /* ---- 阴影与层级 ---- */
+  --shadow-card: 0 2px 12px var(--shadow-color);
+  --shadow-float: 0 4px 20px rgba(0, 0, 0, 0.08);
+  --shadow-button: 0 2px 8px rgba(30, 86, 62, 0.16);
+
+  /* ---- 安全区（刘海 / 底部 Home 条）---- */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+
+  /* ---- 布局 ---- */
+  --app-max-width: 480px;       /* 桌面端居中手机框 */
+  --tabbar-height: 56px;
+  --statusbar-height: 44px;
+}
