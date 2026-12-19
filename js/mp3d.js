@@ -488,7 +488,8 @@
       keyLight.castShadow = true;
       keyLight.shadow.mapSize.width = 1536;
       keyLight.shadow.mapSize.height = 1536;
-      keyLight.shadow.bias = -0.0004;
+      keyLight.shadow.bias = -0.00015;
+      if (keyLight.shadow.normalBias !== undefined) keyLight.shadow.normalBias = 2.5;
     }
     scene3.add(keyLight);
     if (keyLight.target) scene3.add(keyLight.target);
@@ -555,11 +556,11 @@
     // 这样旋转 pivot（而非 group）就是绕"模型自身中心"转，不再绕世界原点画大圈。
     group.position.set(-center.x, -center.y, -center.z);
     var raw = Math.max(bounds.size[0], bounds.size[1], bounds.size[2], 60);
-    viewTarget = new THREE.Vector3(0, -raw * .18, 0);
+    viewTarget = new THREE.Vector3(0, -raw * .04, 0);
     // 底座距离只保留近裁剪安全下限；此前 raw*2.10 会把取景顶到极远，
     // 长条形产品在卡片里只占一半宽（2026-11-01 真机反馈「产品框尺寸太小」）。
     baseCamDist = 230;
-    modelSpan = Math.sqrt(bounds.size[0] * bounds.size[0] + bounds.size[2] * bounds.size[2]) * .5;
+    modelSpan = Math.sqrt(bounds.size[0] * bounds.size[0] + bounds.size[2] * bounds.size[2]) * .36;
     // 高度半跨度：取景要同时满足水平与垂直两个方向的包容。
     modelSpanH = bounds.size[1] * .5;
     initialCamDist = frameDistance();
@@ -596,8 +597,8 @@
     var vHalf = (Number(camera.fov) || 38) * Math.PI / 360;
     var hHalf = Math.atan(Math.tan(vHalf) * aspect);
     // 水平（XZ 对角）与垂直（高度）两个方向都要包容，取更远者。
-    var dH = modelSpan / Math.sin(Math.max(hHalf, .20)) * 1.14;
-    var dV = modelSpanH > 0 ? modelSpanH / Math.sin(vHalf) * 1.14 : 0;
+    var dH = modelSpan / Math.sin(Math.max(hHalf, .20)) * .95;
+    var dV = modelSpanH > 0 ? modelSpanH / Math.sin(vHalf) * .95 : 0;
     return Math.max(baseCamDist, dH, dV);
   }
 
