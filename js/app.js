@@ -647,7 +647,7 @@
     var thumb = product.wallpaperId
       ? '<img data-wall="' + escapeHtml(product.wallpaperId) + '" alt=""/>'
       : (cover ? '<img src="' + escapeHtml(cover) + '" alt=""/>' : thumbFallback(product.name, 0));
-    var viewerSrc = 'mp3d.html?no=' + encodeURIComponent(productNo) + '&mode=product';
+    var viewerSrc = 'mp3d.html?no=' + encodeURIComponent(productNo) + '&mode=product&embed=1';
     var compareViewerSrc = viewerSrc + '&embed=1';
     var dimensions = product.dimensions || null;
     var tags = '';
@@ -691,7 +691,9 @@
               (product.manualUrl ? '<button class="btn sm light" id="openManual" type="button">查看拼搭过程 ↗</button>' : '') +
               '<button class="btn sm light" id="shareProduct" type="button">分享给客户</button>' +
             '</div>' +
-            '<iframe class="manual-frame" id="mpiframe" title="3D 产品展示" allowfullscreen src="' + escapeHtml(viewerSrc) + '"></iframe>'
+            '<div class="stage-wrap"><iframe class="manual-frame" id="mpiframe" title="3D 产品展示" allowfullscreen src="' + escapeHtml(viewerSrc) + '"></iframe>' +
+              '<div class="stage-hint">拖动旋转 · 双指/滚轮缩放</div>' +
+              '<button class="stage-fs" id="stageFs" type="button">全屏看 3D</button></div>'
           : emptyPanel('暂无 3D 产品模型')) +
       '</div>' +
       '<div class="detail-panel' + (!has3D && cover ? ' active' : '') + '" id="tabimage">' +
@@ -745,6 +747,12 @@
       var om = $('#openManual');
       if (om) om.addEventListener('click', function () { window.open(product.manualUrl, '_blank'); });
     }
+    var stageFs = $('#stageFs');
+    if (stageFs) stageFs.addEventListener('click', function () {
+      var f = $('#mpiframe');
+      if (f && f.requestFullscreen) f.requestFullscreen();
+      else window.open(viewerSrc.replace('&embed=1',''), '_blank');
+    });
     var share = $('#shareProduct');
     if (share) share.addEventListener('click', function () {
       var originalText = share.textContent;
