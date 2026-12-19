@@ -542,9 +542,16 @@
       mesh.castShadow = true;
       group.add(mesh);
       meshes.push(mesh);
-      if (!materialInfo.transparent && THREE.EdgesGeometry && THREE.LineSegments) {
+      if (!materialInfo.transparent && THREE.LineSegments) {
         if (!edgeCache[inst.p]) {
-          try { edgeCache[inst.p] = new THREE.EdgesGeometry(geo, 24); } catch (e) { edgeCache[inst.p] = null; }
+          var partEdge = (scene.parts[inst.p] || {}).edge;
+          if (partEdge && partEdge.length) {
+            var eg = new THREE.BufferGeometry();
+            eg.addAttribute('position', new THREE.BufferAttribute(new Float32Array(partEdge), 3));
+            edgeCache[inst.p] = eg;
+          } else if (THREE.EdgesGeometry) {
+            try { edgeCache[inst.p] = new THREE.EdgesGeometry(geo, 24); } catch (e) { edgeCache[inst.p] = null; }
+          }
         }
         if (edgeCache[inst.p]) {
           var edge = new THREE.LineSegments(edgeCache[inst.p], edgeMaterial);
