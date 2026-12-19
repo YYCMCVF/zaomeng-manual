@@ -647,8 +647,8 @@
     var thumb = product.wallpaperId
       ? '<img data-wall="' + escapeHtml(product.wallpaperId) + '" alt=""/>'
       : (cover ? '<img src="' + escapeHtml(cover) + '" alt=""/>' : thumbFallback(product.name, 0));
-    var viewerSrc = 'mp3d.html?no=' + encodeURIComponent(productNo) + '&mode=product&embed=1';
-    var compareViewerSrc = viewerSrc + '&embed=1';
+    var viewerSrc = 'show3d.html?no=' + encodeURIComponent(productNo) + '&embed=1';
+    var compareViewerSrc = 'mp3d.html?no=' + encodeURIComponent(productNo) + '&mode=product&embed=1';
     var dimensions = product.dimensions || null;
     var tags = '';
     if (has3D) tags += '<span class="tag">3D 可操纵</span>';
