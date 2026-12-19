@@ -1,0 +1,1 @@
+{"ok": true, "data": {"dimensions": {"unit": "mm", "estimated": true, "widthUnits": 24.3, "depthUnits": 44, "heightUnits": 32, "brickUnitMm": 8, "widthMm": 194.2, "depthMm": 352.1, "heightMm": 256.1, "sizeLdu": [485.5, 640.4, 880.3], "boundsLdu": {"min": [660.3, 31, -943.3], "max": [1145.9, 671.4, -63]}}}}
