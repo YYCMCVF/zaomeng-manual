@@ -264,6 +264,7 @@
         cache[cacheKey] = {
           transparent: false,
           normal: new THREE.MeshStandardMaterial({
+            flatShading: true,
             color: hex,
             // 金属：略加粗糙度让反射有"金属光泽"而非死镜面；强度调回适中，
             // 让金色本身的暖色透出来（过度 envMapIntensity 反而把金反射成灰=塑料感）。
