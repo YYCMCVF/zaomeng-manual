@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>3D交互展示原型 · 造梦积木</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;color:#f5f7fb;overflow:hidden;background:#0a0c12;transition:background .6s}
+body.theme-studio{background:radial-gradient(circle at 50% 30%,#2a2f42 0%,#12151f 55%,#07090f 100%)}
+body.theme-desk{background:linear-gradient(180deg,#f6eeda 0%,#ead9ba 60%,#d3ba8f 100%);color:#2b2118}
+body.theme-game{background:radial-gradient(circle at 50% 20%,#123a5c 0%,#0a1e3a 45%,#050a18 100%)}
+#stage{position:fixed;inset:0}
+#c3d{width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+#c3d:active{cursor:grabbing}
+.top{position:fixed;top:0;left:0;right:0;padding:14px 16px;display:flex;gap:10px;align-items:flex-start;justify-content:space-between;pointer-events:none;z-index:5}
+.title h1{font-size:20px;letter-spacing:.02em;text-shadow:0 2px 14px rgba(0,0,0,.45)}
+.title p{font-size:12px;opacity:.75;margin-top:3px}
+.badge{background:rgba(255,117,73,.92);color:#fff;font-size:11px;font-weight:700;padding:5px 10px;border-radius:999px;white-space:nowrap}
+.products{position:fixed;top:74px;left:0;right:0;display:flex;gap:8px;padding:0 16px;overflow-x:auto;z-index:5;scrollbar-width:none}
+.products::-webkit-scrollbar{display:none}
+.products a{flex:0 0 auto;text-decoration:none;font-size:13px;padding:8px 14px;border-radius:999px;background:rgba(20,23,31,.72);color:#e8ecf5;border:1px solid rgba(255,255,255,.16);backdrop-filter:blur(10px)}
+.products a.on{background:#ff7549;border-color:#ff7549;color:#fff;font-weight:700}
+body.theme-desk .products a{background:rgba(255,252,246,.8);color:#3a2c1c;border-color:rgba(90,65,35,.25)}
+body.theme-desk .products a.on{background:#ff7549;color:#fff}
+.panel{position:fixed;left:12px;right:12px;bottom:12px;z-index:6;background:rgba(16,19,27,.82);border:1px solid rgba(255,255,255,.14);border-radius:20px;padding:14px 16px 12px;backdrop-filter:blur(16px);box-shadow:0 18px 50px rgba(0,0,0,.4)}
+body.theme-desk .panel{background:rgba(255,252,246,.88);border-color:rgba(90,65,35,.2);color:#2b2118}
+.row{display:flex;align-items:center;gap:10px}
+.row label{font-size:13px;font-weight:700;white-space:nowrap}
+input[type=range]{flex:1;accent-color:#ff7549;height:28px}
+#explodeVal{font-size:12px;min-width:38px;text-align:right;opacity:.85}
+.btns{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+button{font:inherit;font-size:13px;padding:9px 13px;border-radius:999px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.08);color:inherit;cursor:pointer}
+button.on{background:#ff7549;border-color:#ff7549;color:#fff;font-weight:700}
+body.theme-desk button{border-color:rgba(90,65,35,.3);background:rgba(255,255,255,.55)}
+body.theme-desk button.on{background:#ff7549;color:#fff}
+.hint{font-size:11px;opacity:.65;margin-top:9px}
+.hotspot{position:fixed;z-index:4;width:30px;height:30px;margin:-15px 0 0 -15px;border-radius:50%;border:2px solid #fff;background:#ff7549;color:#fff;font-size:14px;font-weight:800;display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 4px 16px rgba(0,0,0,.45);animation:pulse 1.8s infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(255,117,73,.55)}70%{box-shadow:0 0 0 14px rgba(255,117,73,0)}100%{box-shadow:0 0 0 0 rgba(255,117,73,0)}}
+#card{position:fixed;z-index:7;left:16px;right:16px;bottom:178px;background:rgba(16,19,27,.92);border:1px solid rgba(255,176,103,.45);border-radius:16px;padding:14px 16px;display:none;backdrop-filter:blur(14px)}
+#card.show{display:block}
+#card h3{font-size:15px;margin-bottom:5px;color:#ffb067}
+#card p{font-size:13px;line-height:1.65;opacity:.92}
+#card .close{float:right;background:none;border:none;font-size:18px;padding:0 2px;color:#fff}
+#loading{position:fixed;inset:0;z-index:10;display:flex;flex-direction:column;gap:12px;align-items:center;justify-content:center;background:rgba(7,9,15,.72);font-size:14px}
+#loading.hide{display:none}
+.spin{width:42px;height:42px;border-radius:50%;border:4px solid rgba(255,255,255,.2);border-top-color:#ff7549;animation:sp 0.9s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+@media(min-width:760px){.panel{left:50%;right:auto;transform:translateX(-50%);width:min(680px,92vw)}#card{left:50%;right:auto;transform:translateX(-50%);width:min(520px,92vw);bottom:190px}.title h1{font-size:26px}}
+</style>
+</head>
+<body class="theme-studio">
+<div id="stage"><canvas id="c3d"></canvas></div>
+<div class="top">
+  <div class="title"><h1 id="pname">3D交互展示</h1><p id="pinfo">加载中…</p></div>
+  <div class="badge">原型 · 效果预览</div>
+</div>
+<nav class="products" id="products"></nav>
+<div id="hotspots"></div>
+<div id="card"><button class="close" id="cardClose">×</button><h3 id="cardTitle"></h3><p id="cardText"></p></div>
+<div class="panel">
+  <div class="row"><label>爆炸视图</label><input type="range" id="explode" min="0" max="100" value="0"><span id="explodeVal">0%</span></div>
+  <div class="btns">
+    <button id="boomBtn">💥 一键爆炸</button>
+    <button id="buildBtn">🧩 拼搭动画</button>
+    <button id="autoBtn" class="on">⟳ 自动旋转</button>
+    <button id="themeBtn">🎨 换背景：摄影棚</button>
+    <button id="resetBtn">◎ 复位视角</button>
+    <a id="manualLink" href="#" style="text-decoration:none"><button type="button">📖 看说明书</button></a>
+  </div>
+  <div class="hint">拖动旋转 · 双指/滚轮缩放 · 点橙色热点看亮点 · 拉滑杆零件散开</div>
+</div>
+<div id="loading"><div class="spin"></div><div id="loadText">正在加载3D模型…</div></div>
+<script src="/vendor/three.min.js"></script>
+<script src="/vendor/pako.min.js"></script>
+<script>
+(function(){
+'use strict';
+var PRODUCTS=[['1','丰田 Supra'],['2','兰博基尼发动机'],['3','小机械狗'],['大耳猴','大耳猴厨房'],['6666','大耳猴6合一']];
+var no=decodeURIComponent((location.search.match(/no=([^&]+)/)||[])[1]||'1');
+var nav=document.getElementById('products');
+PRODUCTS.forEach(function(p){
+  var a=document.createElement('a');a.href='/show3d.html?no='+encodeURIComponent(p[0]);a.textContent=p[1];
+  if(p[0]===no)a.className='on';nav.appendChild(a);
+});
+document.getElementById('manualLink').href='/manuals/'+encodeURIComponent(no)+'.html';
+var canvas=document.getElementById('c3d');
+var renderer,camera,scene3,pivot,group,meshes=[],bounds,center,camDist=900,autoRotate=true,drag=false;
+var explodeT=0,explodeTarget=0,anim=null,hotAnchors=[];
+var themes=[['theme-studio','摄影棚'],['theme-desk','桌面'],['theme-game','游戏场景']],themeIdx=0;
+var keyLight,fillLight;
+function $(id){return document.getElementById(id)}
+function fail(msg){$('loadText').textContent=msg;}
+function transformPoint(m,x,y,z){return[m[0]*x+m[1]*y+m[2]*z+m[3],m[4]*x+m[5]*y+m[6]*z+m[7],m[8]*x+m[9]*y+m[10]*z+m[11]]}
+function sceneBounds(scene){
+  var aabb=(scene.parts||[]).map(function(p){var pos=p.pos||[],mn=[1e9,1e9,1e9],mx=[-1e9,-1e9,-1e9];
+    for(var i=0;i<pos.length;i+=3)for(var k=0;k<3;k++){var v=pos[i+k];if(v<mn[k])mn[k]=v;if(v>mx[k])mx[k]=v}
+    return[mn,mx]});
+  var min=[1e9,1e9,1e9],max=[-1e9,-1e9,-1e9];
+  (scene.instances||[]).forEach(function(inst){var box=aabb[inst.p];if(!box||!inst.m)return;
+    for(var cx=0;cx<2;cx++)for(var cy=0;cy<2;cy++)for(var cz=0;cz<2;cz++){
+      var p=transformPoint(inst.m,cx?box[1][0]:box[0][0],cy?box[1][1]:box[0][1],cz?box[1][2]:box[0][2]);
+      for(var k=0;k<3;k++){if(p[k]<min[k])min[k]=p[k];if(p[k]>max[k])max[k]=p[k]}}});
+  return{min:min,max:max,size:[max[0]-min[0],max[1]-min[1],max[2]-min[2]]};
+}
+function applyExplode(t){
+  explodeT=t;$('explode').value=Math.round(t*100);$('explodeVal').textContent=Math.round(t*100)+'%';
+  var span=Math.max(bounds.size[0],bounds.size[1],bounds.size[2]);
+  meshes.forEach(function(item){
+    var e=item.mesh.matrix.elements;
+    e[12]=item.base[0]+item.dir[0]*t*span*0.55;
+    e[13]=item.base[1]+item.dir[1]*t*span*0.55+item.lift*t*span*0.18;
+    e[14]=item.base[2]+item.dir[2]*t*span*0.55;
+    item.mesh.matrixWorldNeedsUpdate=true;
+    if(item.edge){var ee=item.edge.matrix.elements;ee[12]=e[12];ee[13]=e[13];ee[14]=e[14];item.edge.matrixWorldNeedsUpdate=true;}
+  });
+}
+function animateExplode(to,dur,done){
+  var from=explodeT,start=performance.now();
+  if(anim)cancelAnimationFrame(anim);
+  function step(now){var k=Math.min(1,(now-start)/dur);var e=1-Math.pow(1-k,3);
+    applyExplode(from+(to-from)*e);
+    if(k<1)anim=requestAnimationFrame(step);else{anim=null;if(done)done();}}
+  anim=requestAnimationFrame(step);
+}
+function updateCam(){
+  var dir=new THREE.Vector3(0.42,0.42,1).normalize();
+  camera.position.copy(dir.multiplyScalar(camDist));
+  camera.lookAt(0,0,0);
+}
+function resize(){
+  var w=window.innerWidth,h=window.innerHeight;
+  renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();
+}
+function makeHotspots(product){
+  var wrap=$('hotspots');wrap.innerHTML='';hotAnchors=[];
+  var dims=product&&product.dimensions;
+  var sizeTxt=dims?('成品约 '+Math.round(dims.widthMm)+' × '+Math.round(dims.depthMm)+' × '+Math.round(dims.heightMm)+' mm'):'尺寸以实物为准';
+  var parts=product?product.partCount:'—';
+  var defs=[
+    {f:[0.5,0.92,0.5],t:'上手玩，不只是看图',x:'拖动就能360°旋转、双指缩放，买家自己把产品转着看，比静态图片停留久得多。'},
+    {f:[0.16,0.55,0.5],t:parts+' 个零件',x:'爆炸视图把每个零件散开再合上，内部结构一眼看清，显得做工扎实、值这个价。'},
+    {f:[0.84,0.35,0.5],t:'成品尺寸',x:sizeTxt+'。页面上直接标尺寸，买家不用猜大小，减少退货和客服询问。'}
+  ];
+  defs.forEach(function(d,i){
+    var el=document.createElement('button');el.className='hotspot';el.textContent=(i+1);
+    el.addEventListener('click',function(){
+      $('cardTitle').textContent=d.t;$('cardText').textContent=d.x;$('card').classList.add('show');
+    });
+    wrap.appendChild(el);
+    var pos=new THREE.Vector3(
+      bounds.min[0]+bounds.size[0]*d.f[0]-center.x,
+      bounds.min[1]+bounds.size[1]*d.f[1]-center.y,
+      bounds.min[2]+bounds.size[2]*d.f[2]-center.z);
+    hotAnchors.push({el:el,pos:pos});
+  });
+}
+function projectHotspots(){
+  if(!camera||!pivot)return;
+  hotAnchors.forEach(function(h){
+    var v=h.pos.clone().applyMatrix4(pivot.matrixWorld).project(camera);
+    var behind=v.z>1;
+    h.el.style.display=behind?'none':'flex';
+    h.el.style.left=((v.x*0.5+0.5)*window.innerWidth)+'px';
+    h.el.style.top=((-v.y*0.5+0.5)*window.innerHeight)+'px';
+  });
+}
+function init(scene,product){
+  renderer=new THREE.WebGLRenderer({canvas:canvas,antialias:true,alpha:true});
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
+  renderer.setClearColor(0x000000,0);
+  if('outputEncoding' in renderer&&THREE.sRGBEncoding)renderer.outputEncoding=THREE.sRGBEncoding;
+  camera=new THREE.PerspectiveCamera(38,1,1,30000);
+  scene3=new THREE.Scene();pivot=new THREE.Group();group=new THREE.Group();
+  pivot.add(group);scene3.add(pivot);
+  scene3.add(new THREE.AmbientLight(0xffffff,0.62));
+  if(THREE.HemisphereLight)scene3.add(new THREE.HemisphereLight(0xffffff,0x666677,0.35));
+  keyLight=new THREE.DirectionalLight(0xffffff,0.75);keyLight.position.set(300,500,400);scene3.add(keyLight);
+  fillLight=new THREE.DirectionalLight(0x9fbaff,0.28);fillLight.position.set(-350,200,-300);scene3.add(fillLight);
+  var rim=new THREE.DirectionalLight(0xffa06e,0.3);rim.position.set(60,-100,-400);scene3.add(rim);
+  bounds=sceneBounds(scene);
+  center={x:(bounds.min[0]+bounds.max[0])/2,y:(bounds.min[1]+bounds.max[1])/2,z:(bounds.min[2]+bounds.max[2])/2};
+  var geoCache={},matCache={},edgeCache={};
+  var edgeMat=new THREE.LineBasicMaterial({color:0x1a1a1a,transparent:true,opacity:0.45});
+  (scene.parts||[]).forEach(function(p,pi){
+    var geo=new THREE.BufferGeometry();
+    geo.addAttribute('position',new THREE.BufferAttribute(new Float32Array(p.pos),3));
+    geo.addAttribute('normal',new THREE.BufferAttribute(new Float32Array(p.nrm),3));
+    geo.setIndex(new THREE.BufferAttribute(new Uint32Array(p.idx||[]),1));
+    geoCache[pi]=geo;
+  });
+  (scene.instances||[]).forEach(function(inst,idx){
+    var geo=geoCache[inst.p];if(!geo)return;
+    var c=(scene.colors&&scene.colors[inst.c])||{hex:'#B0B0B0',alpha:255};
+    var key=inst.c+'_'+(c.alpha<255?'t':'o');
+    if(!matCache[key]){
+      matCache[key]=new THREE.MeshStandardMaterial({flatShading:true,color:c.hex,roughness:0.55,metalness:0.05,
+        transparent:c.alpha<255,opacity:c.alpha<255?Math.max(0.25,c.alpha/255):1,side:THREE.DoubleSide});
+    }
+    var mesh=new THREE.Mesh(geo,matCache[key]);
+    var m=inst.m||[1,0,0,0,0,1,0,0,0,0,1,0];
+    mesh.matrixAutoUpdate=false;
+    mesh.matrix.set(m[0],m[1],m[2],m[3],m[4],m[5],m[6],m[7],m[8],m[9],m[10],m[11],0,0,0,1);
+    group.add(mesh);
+    var edge=null;
+    var partEdge=(scene.parts[inst.p]||{}).edge;
+    if(partEdge&&partEdge.length){
+      if(!edgeCache[inst.p]){var eg=new THREE.BufferGeometry();
+        eg.addAttribute('position',new THREE.BufferAttribute(new Float32Array(partEdge),3));edgeCache[inst.p]=eg;}
+      edge=new THREE.LineSegments(edgeCache[inst.p],edgeMat);
+      edge.matrixAutoUpdate=false;edge.matrix.copy(mesh.matrix);group.add(edge);
+    }
+    var dx=m[3]-center.x,dy=m[7]-center.y,dz=m[11]-center.z;
+    var len=Math.sqrt(dx*dx+dy*dy+dz*dz)||1;
+    var pseudo=((idx*2654435761)%1000)/1000;
+    meshes.push({mesh:mesh,edge:edge,base:[m[3],m[7],m[11]],
+      dir:[dx/len*(0.35+pseudo*0.65),dy/len*(0.35+pseudo*0.65),dz/len*(0.35+pseudo*0.65)],
+      lift:0.25+pseudo*0.9});
+  });
+  group.position.set(-center.x,-center.y,-center.z);
+  var span=Math.max(bounds.size[0],bounds.size[2]);
+  camDist=Math.max(520,span*1.55);
+  var baseDist=camDist;
+  pivot.rotation.y=-0.5;
+  resize();updateCam();
+  window.addEventListener('resize',resize);
+  var name=product?product.name:('产品 '+no);
+  $('pname').textContent=name;
+  $('pinfo').textContent=(product?product.partCount:meshes.length)+' 个零件 · 拖动旋转 · 拉滑杆看爆炸视图';
+  document.title=name+' · 3D交互展示';
+  makeHotspots(product);
+  $('loading').classList.add('hide');
+  // 开场动画：自动旋转 + 爆炸一下再合上，立刻看出效果
+  setTimeout(function(){animateExplode(0.85,1400,function(){setTimeout(function(){animateExplode(0,1600);},650);});},450);
+  // controls
+  var lx=0,ly=0,pinch=0;
+  canvas.addEventListener('mousedown',function(e){drag=true;lx=e.clientX;ly=e.clientY;});
+  window.addEventListener('mousemove',function(e){if(!drag)return;
+    pivot.rotation.y+=(e.clientX-lx)*0.009;
+    pivot.rotation.x=Math.max(-1.1,Math.min(1.1,pivot.rotation.x+(e.clientY-ly)*0.009));
+    lx=e.clientX;ly=e.clientY;});
+  window.addEventListener('mouseup',function(){drag=false;});
+  canvas.addEventListener('wheel',function(e){e.preventDefault();
+    camDist=Math.max(180,Math.min(6000,camDist*(1+e.deltaY*0.0012)));updateCam();},{passive:false});
+  canvas.addEventListener('touchstart',function(e){
+    if(e.touches.length===1){drag=true;lx=e.touches[0].clientX;ly=e.touches[0].clientY;}
+    else if(e.touches.length===2){drag=false;pinch=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);}
+  },{passive:true});
+  canvas.addEventListener('touchmove',function(e){
+    if(e.touches.length===1&&drag){var t=e.touches[0];
+      pivot.rotation.y+=(t.clientX-lx)*0.009;
+      pivot.rotation.x=Math.max(-1.1,Math.min(1.1,pivot.rotation.x+(t.clientY-ly)*0.009));
+      lx=t.clientX;ly=t.clientY;}
+    else if(e.touches.length===2&&pinch){
+      var nd=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);
+      camDist=Math.max(180,Math.min(6000,camDist*pinch/Math.max(1,nd)));pinch=nd;updateCam();}
+  },{passive:true});
+  window.addEventListener('touchend',function(){drag=false;pinch=0;});
+  $('explode').addEventListener('input',function(e){if(anim)cancelAnimationFrame(anim);applyExplode(e.target.value/100);});
+  $('boomBtn').addEventListener('click',function(){
+    if(explodeT>0.5){animateExplode(0,1300);$('boomBtn').textContent='💥 一键爆炸';}
+    else{animateExplode(1,1400);$('boomBtn').textContent='🧲 合体';}
+  });
+  $('buildBtn').addEventListener('click',function(){
+    animateExplode(1,900,function(){setTimeout(function(){animateExplode(0,2600);},350);});
+  });
+  $('autoBtn').addEventListener('click',function(){autoRotate=!autoRotate;$('autoBtn').classList.toggle('on',autoRotate);});
+  $('resetBtn').addEventListener('click',function(){pivot.rotation.set(0,-0.5,0);camDist=baseDist;updateCam();animateExplode(0,800);});
+  $('themeBtn').addEventListener('click',function(){
+    themeIdx=(themeIdx+1)%themes.length;
+    document.body.className=themes[themeIdx][0];
+    $('themeBtn').textContent='🎨 换背景：'+themes[themeIdx][1];
+    if(themeIdx===1){keyLight.intensity=0.55;fillLight.color.set(0xffe0b3);}
+    else if(themeIdx===2){keyLight.intensity=0.85;fillLight.color.set(0x33ccff);}
+    else{keyLight.intensity=0.75;fillLight.color.set(0x9fbaff);}
+  });
+  $('cardClose').addEventListener('click',function(){$('card').classList.remove('show');});
+  (function loop(){
+    if(autoRotate&&!drag)pivot.rotation.y+=0.004;
+    renderer.render(scene3,camera);
+    projectHotspots();
+    requestAnimationFrame(loop);
+  })();
+}
+Promise.all([
+  fetch('/api/products/'+encodeURIComponent(no)+'.json').then(function(r){return r.ok?r.json():null}).then(function(j){return j&&j.data?j.data:null}).catch(function(){return null}),
+  fetch('/api/products/'+encodeURIComponent(no)+'/mpdata.json.gz').then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.arrayBuffer()})
+    .then(function(buf){return JSON.parse(pako.ungzip(new Uint8Array(buf),{to:'string'}))})
+]).then(function(res){
+  try{init(res[1],res[0]);}catch(e){fail('3D初始化失败：'+e.message);}
+}).catch(function(e){fail('模型加载失败：'+e.message+'，请刷新重试');});
+})();
+</script>
+</body>
+</html>
