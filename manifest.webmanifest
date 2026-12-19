@@ -1,23 +1,17 @@
 {
   "name": "积木工程 · 3D 说明书",
   "short_name": "积木3D",
-  "description": "积木 3D 步骤说明书浏览与离线阅读 PWA",
+  "description": "LEGO 3D 步骤说明书浏览与离线阅读 PWA",
   "lang": "zh-CN",
   "dir": "ltr",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
-  "display_override": [
-    "fullscreen",
-    "standalone"
-  ],
+  "display_override": ["fullscreen", "standalone"],
   "orientation": "portrait",
-  "background_color": "#FAF8F2",
-  "theme_color": "#1E563E",
-  "categories": [
-    "education",
-    "productivity"
-  ],
+  "background_color": "#F6F7FB",
+  "theme_color": "#FF4D2E",
+  "categories": ["education", "productivity"],
   "icons": [
     {
       "src": "./assets/icons/icon-192.png",

@@ -11,18 +11,22 @@
  * ========================================================================= */
 'use strict';
 
-var CACHE = 'zaomeng-manual-v3';
+// ⚠️ 改动 /js/ 下的文件时，除了给引用端 (?v=n) 递增，也要 +1 这个缓存名，
+//    让 activate 里清理旧缓存的逻辑生效（旧缓存里可能存着同一个 URL 的旧版本）。
+// v20：服务端关闭「裸链接全公开」，旧缓存里存着未授权时期抓到的数据，
+//      必须换缓存名让 activate 把旧数据全部清掉，否则会看到过期内容。
+var CACHE = 'lego-pwa-v21-static';
 
 // 预缓存清单（相对 sw.js 所在目录解析）
 var PRECACHE = [
   './',
   './index.html',
   './manifest.webmanifest',
-  './data/catalog.json',
   './css/tokens.css',
   './css/base.css',
   './css/app.css',
   './js/store.js',
+  './js/backend-sync.js',
   './js/app.js',
   './js/pwa.js',
   './assets/icons/icon-192.png',

@@ -3,14 +3,14 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no">
-  <title>积木工程 · 3D 说明书</title>
+  <title>积木工程 · 3D 产品展示</title>
 
   <!-- PWA / 苹果全屏 -->
-  <meta name="theme-color" content="#1E563E">
+  <meta name="theme-color" content="#FF4D2E">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="积木3D">
+  <meta name="apple-mobile-web-app-title" content="积木3D产品">
   <meta name="format-detection" content="telephone=no">
 
   <!-- Manifest -->
@@ -35,10 +35,38 @@
         media="(device-width: 1024px) and (device-height: 1366px) and (-webkit-device-pixel-ratio: 2)">
 
   <!-- 样式 -->
+  <script>
+    try {
+      if (/(?:^|[?&])share=1(?:&|$)/.test(location.search || '')) {
+        document.documentElement.className += ' share-mode';
+      }
+    } catch (e) {}
+  </script>
   <link rel="stylesheet" href="./css/tokens.css">
   <link rel="stylesheet" href="./css/base.css">
   <link rel="stylesheet" href="./css/app.css">
-</head>
+<script src="https://beacon.cdn.qq.com/sdk/4.5.9/beacon_web.min.js" defer></script>
+<script>
+(function(){
+  try{
+    var beacon=new BeaconAction({
+      appkey:'0WEB06U85YBSLJNL',
+      versionCode:'1.0.0',
+      channelID:'share',
+      delay:1000,
+      sessionDuration:30*60*1000,
+      isOversea:false,
+      needReportRqdEvent:false
+    });
+    beacon.onDirectUserAction('preview_page_view',{
+      'url':location.href,
+      'referrer':document.referrer,
+      'title':document.title,
+      'sandbox_id':'04cca8f0b97a4556a833ce8ccab32a11'
+    });
+  }catch(e){}
+})();
+</script></head>
 <body>
   <div class="app-shell">
 
@@ -62,12 +90,6 @@
       </span>
     </div>
 
-    <!-- 右上角胶囊按钮（··· ⊙）-->
-    <div class="capsule" id="capsule" role="button" tabindex="0" aria-label="回到图纸列表">
-      <span class="cap-dots">···</span>
-      <span class="cap-divider"></span>
-      <span class="cap-circle">⊙</span>
-    </div>
 
     <!-- 可滚动内容区（由 app.js 渲染）-->
     <main class="view-scroll" id="view"></main>
@@ -76,32 +98,30 @@
     <nav class="tabbar" aria-label="主导航">
       <button class="tab active" data-name="blueprint">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M4 5a2 2 0 0 1 2-2h7v18H6a2 2 0 0 1-2-2V5z"/>
-          <path d="M20 5a2 2 0 0 0-2-2h-5v18h5a2 2 0 0 0 2-2V5z"/>
+          <path d="M12 5.2C10.1 3.7 7.4 3.7 5.3 4.6v13.4c2.1-.9 4.8-.9 6.7.6 1.9-1.5 4.6-1.5 6.7-.6V4.6c-2.1-.9-4.8-.9-6.7.6z"/>
+          <path class="no-fill" d="M12 5.2v13.4"/>
         </svg>
         <span class="tab-label">图纸</span>
       </button>
-      <button class="tab" data-name="tutorials">
+      <button class="tab" data-name="tutorial">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
-          <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
-          <line x1="9" y1="7" x2="15" y2="7"/>
-          <line x1="9" y1="11" x2="15" y2="11"/>
+          <rect x="3" y="3" width="18" height="18" rx="5.5"/>
+          <path class="no-fill" d="M10.2 8.8l4.8 3.2-4.8 3.2z"/>
         </svg>
         <span class="tab-label">教程</span>
       </button>
       <button class="tab" data-name="bookshelf">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <rect x="4" y="4" width="16" height="6" rx="1.5"/>
-          <rect x="4" y="14" width="16" height="6" rx="1.5"/>
-          <path d="M8 4v6M16 4v6M8 14v6M16 14v6"/>
+          <rect x="4" y="3.5" width="16" height="7.4" rx="2"/>
+          <rect x="4" y="13.1" width="16" height="7.4" rx="2"/>
+          <path class="no-fill" d="M8.2 4.8v4.8M12.4 4.8v4.8M8.2 14.4v4.8M12.4 14.4v4.8"/>
         </svg>
         <span class="tab-label">书架</span>
       </button>
       <button class="tab" data-name="mine">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <circle cx="12" cy="8" r="4"/>
-          <path d="M4 20c0-3.3 3.6-6 8-6s8 2.7 8 6"/>
+          <path d="M12 13c-4.4 0-8 2.7-8 6v1h16v-1c0-3.3-3.6-6-8-6z"/>
         </svg>
         <span class="tab-label">我的</span>
       </button>
@@ -111,9 +131,11 @@
   <!-- 轻提示 -->
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <!-- 脚本：数据层 → 业务逻辑 → PWA（pwa.js 必须最后加载）-->
+  <!-- 脚本：数据层 → 后端桥 → 业务逻辑 → PWA（pwa.js 必须最后加载）-->
   <script src="./js/store.js"></script>
-  <script src="./js/app.js"></script>
+  <script src="./js/backend-sync.js"></script>
+  <script src="./js/app.js?v=3"></script>
   <script src="./js/pwa.js"></script>
 </body>
 </html>
+

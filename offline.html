@@ -3,10 +3,10 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="theme-color" content="#1E563E">
+  <meta name="theme-color" content="#FF4D2E">
   <title>离线模式 · 积木3D</title>
   <style>
-    :root { --cream:#FAF8F2; --green:#1E563E; }
+    :root { --cream:#F6F7FB; --green:#FF4D2E; }
     * { box-sizing: border-box; }
     html, body { margin: 0; height: 100%; }
     body {
@@ -28,7 +28,28 @@
       background: var(--green); color: #fff; font-size: 15px; font-weight: 600; cursor: pointer;
     }
   </style>
-</head>
+<script src="https://beacon.cdn.qq.com/sdk/4.5.9/beacon_web.min.js"></script>
+<script>
+(function(){
+  try{
+    var beacon=new BeaconAction({
+      appkey:'0WEB06U85YBSLJNL',
+      versionCode:'1.0.0',
+      channelID:'share',
+      delay:1000,
+      sessionDuration:30*60*1000,
+      isOversea:false,
+      needReportRqdEvent:false
+    });
+    beacon.onDirectUserAction('preview_page_view',{
+      'url':location.href,
+      'referrer':document.referrer,
+      'title':document.title,
+      'sandbox_id':'04cca8f0b97a4556a833ce8ccab32a11'
+    });
+  }catch(e){}
+})();
+</script></head>
 <body>
   <div class="logo" aria-hidden="true">
     <!-- 积木砖块图标（与品牌一致）-->
