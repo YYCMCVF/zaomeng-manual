@@ -705,7 +705,7 @@
         (has3D || cover
           ? '<div class="compare-grid">' +
               '<div class="compare-item"><div class="compare-label">3D 成品模型</div>' +
-                (has3D ? '<iframe class="compare-frame" title="3D 成品模型" allowfullscreen src="' + escapeHtml(compareViewerSrc) + '"></iframe>' : emptyPanel('暂无 3D 模型')) +
+                (has3D ? '<iframe class="compare-frame" title="3D 成品模型" allowfullscreen data-src="' + escapeHtml(compareViewerSrc) + '"></iframe>' : emptyPanel('暂无 3D 模型')) +
               '</div>' +
               '<div class="compare-item"><div class="compare-label">原图</div>' +
                 (cover ? '<img class="compare-img" src="' + escapeHtml(cover) + '" alt="原图"/>' : emptyPanel('暂无原图')) +
@@ -714,7 +714,7 @@
           : emptyPanel('暂无可对比内容')) +
       '</div>' +
       (hasManualViewer ? '<div class="detail-panel" id="tabmanual">' +
-        '<iframe class="manual-frame" title="拼搭说明书" allowfullscreen src="' + escapeHtml(product.manualUrl) + '"></iframe>' +
+        '<iframe class="manual-frame" title="拼搭说明书" allowfullscreen data-src="' + escapeHtml(product.manualUrl) + '"></iframe>' +
       '</div>' : '') +
       (hasFlat ? '<div class="detail-section-title">资料附件</div>' + buildFlatPanel(flatDocs) : '') +
       '</div>';
@@ -740,6 +740,13 @@
           var panel = $('#' + id);
           if (panel) panel.classList.toggle('active', id === tab);
         });
+        // 同屏对比/说明书是隐藏页签：点开时才加载，避免详情页一打开就和
+        // 3D 交互模型抢带宽（丰田对比模型 4.7MB + 说明书 4.8MB）。
+        var activePanel = $('#' + tab);
+        if (activePanel) {
+          var lazy = activePanel.querySelector('iframe[data-src]');
+          if (lazy && !lazy.getAttribute('src')) lazy.setAttribute('src', lazy.getAttribute('data-src'));
+        }
       });
     });
 
