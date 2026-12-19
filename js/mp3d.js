@@ -582,7 +582,7 @@
     // 底座距离只保留近裁剪安全下限；此前 raw*2.10 会把取景顶到极远，
     // 长条形产品在卡片里只占一半宽（2026-11-01 真机反馈「产品框尺寸太小」）。
     baseCamDist = 230;
-    modelSpan = Math.sqrt(bounds.size[0] * bounds.size[0] + bounds.size[2] * bounds.size[2]) * .50;
+    modelSpan = Math.sqrt(bounds.size[0] * bounds.size[0] + bounds.size[2] * bounds.size[2]) * .58;
     // 高度半跨度：取景要同时满足水平与垂直两个方向的包容。
     modelSpanH = bounds.size[1] * .5;
     initialCamDist = frameDistance();
@@ -637,7 +637,7 @@
     var h = els.stage.clientHeight || canvas.clientHeight || 520;
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
-    var safeShiftX = Math.round(w * .10);
+    var safeShiftX = 0;
     var safeShiftY = Math.round(Math.min(h * .05, 27));
     camera.setViewOffset(w, h, safeShiftX, safeShiftY, w, h);
     camera.updateProjectionMatrix();
