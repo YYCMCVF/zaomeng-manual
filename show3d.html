@@ -4,6 +4,50 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>3D交互展示原型 · 造梦积木</title>
+<link rel="preload" href="/vendor/three.min.js" as="script">
+<link rel="preload" href="/vendor/pako.min.js" as="script">
+<script>
+/* 提前并行下载模型数据：不等 three.js 下载完才开始拉 4.7MB 模型；
+   命中 Cache Storage（二次打开）直接用本地缓存，秒开。 */
+window.__mpState={loaded:0,total:0,fromCache:false,stage:'下载模型'};
+window.__mpPromise=(function(){
+  var no=decodeURIComponent((location.search.match(/no=([^&]+)/)||[])[1]||'1');
+  var url='/api/products/'+encodeURIComponent(no)+'/mpdata.json.gz';
+  function stream(res){
+    var total=parseInt(res.headers.get('content-length')||'0',10);
+    window.__mpState.total=total;
+    if(!res.body||!res.body.getReader)return res.arrayBuffer();
+    var reader=res.body.getReader(),chunks=[],loaded=0;
+    function pump(){return reader.read().then(function(r){
+      if(r.done){var buf=new Uint8Array(loaded),off=0;
+        chunks.forEach(function(c){buf.set(c,off);off+=c.length;});
+        return buf.buffer;}
+      chunks.push(r.value);loaded+=r.value.length;window.__mpState.loaded=loaded;
+      return pump();});}
+    return pump();
+  }
+  function download(){
+    return fetch(url).then(function(res){
+      if(!res.ok)throw new Error('HTTP '+res.status);
+      return stream(res).then(function(buf){
+        if(window.caches){caches.open('show3d-v2').then(function(c){
+          c.put(url,new Response(buf.slice(0),{headers:{'Content-Type':'application/gzip'}}));
+        }).catch(function(){});}
+        return buf;});
+    });
+  }
+  if(window.caches){
+    return caches.open('show3d-v2').then(function(c){return c.match(url);})
+      .then(function(hit){
+        if(hit){window.__mpState.fromCache=true;window.__mpState.stage='读取本地缓存';
+          return hit.arrayBuffer().then(function(b){
+            window.__mpState.loaded=window.__mpState.total=b.byteLength;return b;});}
+        return download();
+      }).catch(function(){return download();});
+  }
+  return download();
+})();
+</script>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{height:100%}
@@ -36,14 +80,21 @@ button.on{background:#ff7549;border-color:#ff7549;color:#fff;font-weight:700}
 body.theme-desk button{border-color:rgba(90,65,35,.3);background:rgba(255,255,255,.55)}
 body.theme-desk button.on{background:#ff7549;color:#fff}
 .hint{font-size:11px;opacity:.65;margin-top:9px}
-.hotspot{position:fixed;z-index:4;width:30px;height:30px;margin:-15px 0 0 -15px;border-radius:50%;border:2px solid #fff;background:#ff7549;color:#fff;font-size:14px;font-weight:800;display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 4px 16px rgba(0,0,0,.45);animation:pulse 1.8s infinite}
+.hotspot{position:fixed;z-index:4;transform:translate(-50%,-50%);border:1.5px solid rgba(255,255,255,.9);background:rgba(255,117,73,.94);color:#fff;font-size:12px;font-weight:700;line-height:1;padding:7px 10px 7px 8px;border-radius:999px;display:flex;align-items:center;gap:5px;cursor:pointer;box-shadow:0 4px 16px rgba(0,0,0,.45);white-space:nowrap;animation:pulse 1.8s infinite;font-family:inherit}
+.hotspot i{width:7px;height:7px;border-radius:50%;background:#fff;flex:0 0 auto}
+@media(max-width:480px){.hotspot{font-size:11px;padding:6px 8px 6px 7px}}
 @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(255,117,73,.55)}70%{box-shadow:0 0 0 14px rgba(255,117,73,0)}100%{box-shadow:0 0 0 0 rgba(255,117,73,0)}}
 #card{position:fixed;z-index:7;left:16px;right:16px;bottom:178px;background:rgba(16,19,27,.92);border:1px solid rgba(255,176,103,.45);border-radius:16px;padding:14px 16px;display:none;backdrop-filter:blur(14px)}
 #card.show{display:block}
 #card h3{font-size:15px;margin-bottom:5px;color:#ffb067}
 #card p{font-size:13px;line-height:1.65;opacity:.92}
 #card .close{float:right;background:none;border:none;font-size:18px;padding:0 2px;color:#fff}
-#loading{position:fixed;inset:0;z-index:10;display:flex;flex-direction:column;gap:12px;align-items:center;justify-content:center;background:rgba(7,9,15,.72);font-size:14px}
+#loading{position:fixed;inset:0;z-index:10;display:flex;flex-direction:column;gap:12px;align-items:center;justify-content:center;background:rgba(7,9,15,.72);font-size:14px;text-align:center;padding:0 24px}
+#loadCover{width:min(240px,62vw);border-radius:16px;box-shadow:0 16px 44px rgba(0,0,0,.5);display:none}
+#loadBarWrap{width:min(280px,72vw);height:8px;border-radius:99px;background:rgba(255,255,255,.18);overflow:hidden}
+#loadBar{height:100%;width:0%;border-radius:99px;background:#ff7549;transition:width .25s}
+#loadPct{font-size:22px;font-weight:800;color:#ffb067}
+#loadSub{font-size:12px;opacity:.7}
 #loading.hide{display:none}
 .spin{width:42px;height:42px;border-radius:50%;border:4px solid rgba(255,255,255,.2);border-top-color:#ff7549;animation:sp 0.9s linear infinite}
 @keyframes sp{to{transform:rotate(360deg)}}
@@ -69,9 +120,9 @@ body.theme-desk button.on{background:#ff7549;color:#fff}
     <button id="resetBtn">◎ 复位视角</button>
     <a id="manualLink" href="#" style="text-decoration:none"><button type="button">📖 看说明书</button></a>
   </div>
-  <div class="hint">拖动旋转 · 双指/滚轮缩放 · 点橙色热点看亮点 · 拉滑杆零件散开</div>
+  <div class="hint">拖动旋转 · 双指/滚轮缩放 · 点橙色文字标签看亮点 · 拉滑杆零件散开</div>
 </div>
-<div id="loading"><div class="spin"></div><div id="loadText">正在加载3D模型…</div></div>
+<div id="loading"><img id="loadCover" alt=""><div id="loadPct">0%</div><div id="loadBarWrap"><div id="loadBar"></div></div><div id="loadText">正在加载3D模型…</div><div id="loadSub"></div></div>
 <script src="/vendor/three.min.js"></script>
 <script src="/vendor/pako.min.js"></script>
 <script>
@@ -139,12 +190,13 @@ function makeHotspots(product){
   var sizeTxt=dims?('成品约 '+Math.round(dims.widthMm)+' × '+Math.round(dims.depthMm)+' × '+Math.round(dims.heightMm)+' mm'):'尺寸以实物为准';
   var parts=product?product.partCount:'—';
   var defs=[
-    {f:[0.5,0.92,0.5],t:'上手玩，不只是看图',x:'拖动就能360°旋转、双指缩放，买家自己把产品转着看，比静态图片停留久得多。'},
-    {f:[0.16,0.55,0.5],t:parts+' 个零件',x:'爆炸视图把每个零件散开再合上，内部结构一眼看清，显得做工扎实、值这个价。'},
-    {f:[0.84,0.35,0.5],t:'成品尺寸',x:sizeTxt+'。页面上直接标尺寸，买家不用猜大小，减少退货和客服询问。'}
+    {f:[0.5,0.92,0.5],label:'360°旋转',t:'上手玩，不只是看图',x:'拖动就能360°旋转、双指缩放，买家自己把产品转着看，比静态图片停留久得多。'},
+    {f:[0.16,0.55,0.5],label:parts+'个零件·爆炸视图',t:parts+' 个零件',x:'爆炸视图把每个零件散开再合上，内部结构一眼看清，显得做工扎实、值这个价。'},
+    {f:[0.84,0.35,0.5],label:'成品尺寸',t:'成品尺寸',x:sizeTxt+'。页面上直接标尺寸，买家不用猜大小，减少退货和客服询问。'}
   ];
   defs.forEach(function(d,i){
-    var el=document.createElement('button');el.className='hotspot';el.textContent=(i+1);
+    var el=document.createElement('button');el.className='hotspot';
+    el.innerHTML='<i></i>'+d.label;el.setAttribute('aria-label',d.label);
     el.addEventListener('click',function(){
       $('cardTitle').textContent=d.t;$('cardText').textContent=d.x;$('card').classList.add('show');
     });
@@ -168,7 +220,7 @@ function projectHotspots(){
 }
 function init(scene,product){
   renderer=new THREE.WebGLRenderer({canvas:canvas,antialias:true,alpha:true});
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,window.innerWidth<760?1.5:2));
   renderer.setClearColor(0x000000,0);
   if('outputEncoding' in renderer&&THREE.sRGBEncoding)renderer.outputEncoding=THREE.sRGBEncoding;
   camera=new THREE.PerspectiveCamera(38,1,1,30000);
@@ -283,13 +335,40 @@ function init(scene,product){
     requestAnimationFrame(loop);
   })();
 }
+var cover=$('loadCover');
+cover.src='/assets/covers/'+encodeURIComponent(no)+'.png';
+cover.onload=function(){cover.style.display='block';};
+function setLoad(pct,text,sub){
+  $('loadBar').style.width=pct+'%';$('loadPct').textContent=Math.round(pct)+'%';
+  if(text)$('loadText').textContent=text;
+  $('loadSub').textContent=sub||'';
+}
+var progTimer=setInterval(function(){
+  var st=window.__mpState||{};
+  if(st.total>0){
+    var pct=Math.min(88,st.loaded/st.total*88);
+    setLoad(pct,st.fromCache?'读取本地缓存…':'下载3D模型中…',
+      (st.loaded/1048576).toFixed(1)+' / '+(st.total/1048576).toFixed(1)+' MB'+(st.fromCache?' · 已缓存，二次打开秒开':' · 下载完会自动缓存，下次秒开'));
+  }else{
+    setLoad(6,'连接中，正在下载3D模型…','首次加载稍慢，之后会自动缓存');
+  }
+},150);
+function yieldUI(){return new Promise(function(r){setTimeout(r,30);});}
 Promise.all([
   fetch('/api/products/'+encodeURIComponent(no)+'.json').then(function(r){return r.ok?r.json():null}).then(function(j){return j&&j.data?j.data:null}).catch(function(){return null}),
-  fetch('/api/products/'+encodeURIComponent(no)+'/mpdata.json.gz').then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.arrayBuffer()})
-    .then(function(buf){return JSON.parse(pako.ungzip(new Uint8Array(buf),{to:'string'}))})
+  window.__mpPromise
 ]).then(function(res){
+  clearInterval(progTimer);
+  setLoad(92,'解压模型中…','');
+  return yieldUI().then(function(){
+    var scene=JSON.parse(pako.ungzip(new Uint8Array(res[1]),{to:'string'}));
+    setLoad(97,'生成3D画面中…','');
+    return yieldUI().then(function(){return[res[0],scene];});
+  });
+}).then(function(res){
+  setLoad(100,'加载完成','');
   try{init(res[1],res[0]);}catch(e){fail('3D初始化失败：'+e.message);}
-}).catch(function(e){fail('模型加载失败：'+e.message+'，请刷新重试');});
+}).catch(function(e){clearInterval(progTimer);fail('模型加载失败：'+e.message+'，请刷新重试');});
 })();
 </script>
 </body>
