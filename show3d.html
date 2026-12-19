@@ -121,7 +121,7 @@ body.embed .hint{display:none}
     <button id="resetBtn">◎ 复位视角</button>
     <a id="manualLink" href="#" style="text-decoration:none"><button type="button">📖 看说明书</button></a>
   </div>
-  <拖动旋转 · 双指缩放</div>
+  <div class="hint">拖动旋转 · 双指/滚轮缩放 · 拉滑杆零件散开</div>
 </div>
 <div id="loading"><img id="loadCover" alt=""><div id="loadPct">0%</div><div id="loadBarWrap"><div id="loadBar"></div></div><div id="loadText">正在加载3D模型…</div><div id="loadSub"></div></div>
 <script src="/vendor/three.min.js"></script>
@@ -323,7 +323,7 @@ function init(scene,product){
   $('resetBtn').addEventListener('click',function(){pivot.rotation.set(0,-0.5,0);camDist=baseDist;updateCam();animateExplode(0,800);});
   $('themeBtn').addEventListener('click',function(){
     themeIdx=(themeIdx+1)%themes.length;
-    document.body.className=themes[themeIdx][0];
+    document.body.className=themes[themeIdx][0]+(document.body.classList.contains('embed')?' embed':'');
     $('themeBtn').textContent='🎨 换背景：'+themes[themeIdx][1];
     if(themeIdx===1){keyLight.intensity=0.55;fillLight.color.set(0xffe0b3);}
     else if(themeIdx===2){keyLight.intensity=0.85;fillLight.color.set(0x33ccff);}
