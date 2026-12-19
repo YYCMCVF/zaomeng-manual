@@ -24,7 +24,7 @@
       "categoryId": "tech",
       "hasManual": true,
       "manualUrl": "manuals/bike.html",
-      "coverUrl": ""
+      "coverUrl": "assets/covers/bike.png"
     },
     {
       "productNo": "360",
@@ -32,7 +32,7 @@
       "categoryId": "military",
       "hasManual": true,
       "manualUrl": "manuals/delta.html",
-      "coverUrl": ""
+      "coverUrl": "assets/covers/delta.png"
     },
     {
       "productNo": "001",
@@ -40,7 +40,7 @@
       "categoryId": "",
       "hasManual": true,
       "manualUrl": "manuals/plane.html",
-      "coverUrl": "assets/covers/engine.jpg"
+      "coverUrl": "assets/covers/plane.png"
     }
   ],
   "wallpapers": [],
