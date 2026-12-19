@@ -1156,3 +1156,43 @@ html.share-mode .capsule,
 .share-mode #shareProduct {
   display: none !important;
 }
+
+/* ===== 2026-12-19 详情页/3D 预览重设计 ===== */
+.detail-hero{background:var(--bg-card);color:var(--text-primary);box-shadow:var(--shadow-card);border:1px solid var(--border-soft);padding:14px;gap:14px}
+.detail-hero .hero-img{flex:0 0 108px;width:108px;height:108px;background:#f2f4fa}
+.detail-hero .hero-img img{object-fit:contain}
+.detail-hero .hero-name{font-size:19px}
+.detail-hero .hero-no{color:var(--text-secondary);opacity:1}
+.detail-hero .hero-tags .tag{background:var(--accent-blue-soft);color:var(--accent-blue)}
+.product-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}
+.product-metrics .metric-wide{grid-column:auto}
+.product-metrics .metric{padding:10px 6px}
+.product-metrics .metric-value{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.product-metrics .metric-label{font-size:11px}
+.detail-tabs{position:sticky;top:0;z-index:15;background:var(--bg);padding-top:8px;padding-bottom:8px}
+.detail-tabs .dtab{min-height:44px;border-radius:999px}
+.stage-wrap{position:relative}
+.stage-wrap .manual-frame{height:min(62dvh,640px);min-height:380px;border-radius:20px}
+.stage-hint{position:absolute;left:12px;bottom:12px;z-index:2;padding:6px 12px;border-radius:999px;background:rgba(15,23,42,.72);color:#fff;font-size:12px;pointer-events:none;backdrop-filter:blur(6px)}
+.stage-fs{position:absolute;right:12px;top:12px;z-index:2;height:38px;padding:0 14px;border:0;border-radius:999px;background:rgba(255,255,255,.92);color:#151923;font-weight:700;font-size:13px;cursor:pointer;box-shadow:0 6px 18px rgba(15,23,42,.18)}
+.mp3d-bar{gap:8px;justify-content:space-between;align-items:center}
+.mp3d-bar .btn{min-height:40px}
+.compare-grid{grid-template-columns:1fr}
+@media (min-width:900px){
+  .app-shell{max-width:1120px}
+  .product-grid{grid-template-columns:repeat(4,1fr)}
+  .detail-hero{margin-left:24px;margin-right:24px}
+  .product-metrics{margin-left:24px;margin-right:24px}
+  .detail-tabs,.detail-body{padding-left:24px;padding-right:24px}
+  .stage-wrap .manual-frame{height:min(72dvh,760px)}
+  .compare-grid{grid-template-columns:1fr 1fr}
+  .compare-frame,.compare-img{height:520px}
+  .tabbar{max-width:1120px;margin:0 auto}
+}
+@media (max-width:520px){
+  .detail-hero .hero-img{flex-basis:84px;width:84px;height:84px}
+  .detail-hero .hero-name{font-size:16px}
+  .product-metrics .metric-value{font-size:13px}
+  .stage-wrap .manual-frame{height:58dvh;min-height:340px}
+  .detail-tabs .dtab{font-size:13px;padding:0 2px}
+}
