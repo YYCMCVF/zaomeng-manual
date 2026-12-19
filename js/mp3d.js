@@ -63,6 +63,8 @@
   var center, viewTarget, camDist = 400, initialCamDist = 400;
   var baseCamDist = 400, modelSpan = 0, modelSpanH = 0;
   var floor, keyLight;
+  var edgeCache = {};
+  var edgeMaterial = null;
   var autoRotate = false;
   var drag = false;
   // 71949 / 78c 是 LEGO 柔性软管（Studio 会展开成 71949.dat copy N 小节）。
@@ -265,7 +267,7 @@
             color: hex,
             // 金属：略加粗糙度让反射有"金属光泽"而非死镜面；强度调回适中，
             // 让金色本身的暖色透出来（过度 envMapIntensity 反而把金反射成灰=塑料感）。
-            roughness: isGold ? .12 : isMetal ? .18 : isSoft ? .68 : .31,
+            roughness: isGold ? .12 : isMetal ? .18 : isSoft ? .68 : .45,
             metalness: isMetal ? 1.0 : 0,
             envMap: studioEnv,
             envMapIntensity: isGold ? 1.5 : isMetal ? 1.2 : isSoft ? .28 : .46,
@@ -470,6 +472,7 @@
 
     camera = new THREE.PerspectiveCamera(38, 1, 1, 20000);
     group = new THREE.Group();
+    edgeMaterial = new THREE.LineBasicMaterial({ color: 0x1a1a1a, transparent: true, opacity: .38 });
     // pivot 作为旋转父节点：整组几何平移到原点后，旋转 pivot 即"绕模型自身中心"转，
     // 根除发动机包围盒中心离原点 1034 LDU 导致的"旋转飘走"。
     pivot = new THREE.Group();
@@ -477,12 +480,12 @@
     scene3 = new THREE.Scene();
     scene3.add(pivot);
 
-    scene3.add(new THREE.AmbientLight(0xffffff, .36));
+    scene3.add(new THREE.AmbientLight(0xffffff, .20));
     if (THREE.HemisphereLight) {
-      scene3.add(new THREE.HemisphereLight(0xe6efff, 0x4a3020, .40));
+      scene3.add(new THREE.HemisphereLight(0xe6efff, 0x4a3020, .22));
     }
 
-    keyLight = new THREE.DirectionalLight(0xfff7ef, .88);
+    keyLight = new THREE.DirectionalLight(0xfff7ef, .72);
     keyLight.position.set(240, 430, 320);
     if (keyLight.castShadow !== undefined) {
       keyLight.castShadow = true;
@@ -494,15 +497,15 @@
     scene3.add(keyLight);
     if (keyLight.target) scene3.add(keyLight.target);
 
-    var fill = new THREE.DirectionalLight(0x9fbaff, .30);
+    var fill = new THREE.DirectionalLight(0x9fbaff, .16);
     fill.position.set(-320, 180, -280);
     scene3.add(fill);
 
-    var rim = new THREE.DirectionalLight(0xffa06e, .36);
+    var rim = new THREE.DirectionalLight(0xffa06e, .18);
     rim.position.set(80, -120, -360);
     scene3.add(rim);
 
-    var top = new THREE.DirectionalLight(0xffffff, .20);
+    var top = new THREE.DirectionalLight(0xffffff, .10);
     top.position.set(-40, 420, -140);
     scene3.add(top);
 
@@ -538,6 +541,17 @@
       mesh.castShadow = true;
       group.add(mesh);
       meshes.push(mesh);
+      if (!materialInfo.transparent && THREE.EdgesGeometry && THREE.LineSegments) {
+        if (!edgeCache[inst.p]) {
+          try { edgeCache[inst.p] = new THREE.EdgesGeometry(geo, 24); } catch (e) { edgeCache[inst.p] = null; }
+        }
+        if (edgeCache[inst.p]) {
+          var edge = new THREE.LineSegments(edgeCache[inst.p], edgeMaterial);
+          edge.matrixAutoUpdate = false;
+          edge.matrix.copy(mesh.matrix);
+          group.add(edge);
+        }
+      }
     });
 
     var bounds = sceneBounds();
