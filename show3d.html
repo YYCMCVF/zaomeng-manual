@@ -98,6 +98,9 @@ body.theme-desk button.on{background:#ff7549;color:#fff}
 #loading.hide{display:none}
 .spin{width:42px;height:42px;border-radius:50%;border:4px solid rgba(255,255,255,.2);border-top-color:#ff7549;animation:sp 0.9s linear infinite}
 @keyframes sp{to{transform:rotate(360deg)}}
+body.embed .top,body.embed .products{display:none}
+body.embed .panel{bottom:8px;left:8px;right:8px;padding:10px 12px 8px;border-radius:16px}
+body.embed .hint{display:none}
 @media(min-width:760px){.panel{left:50%;right:auto;transform:translateX(-50%);width:min(680px,92vw)}#card{left:50%;right:auto;transform:translateX(-50%);width:min(520px,92vw);bottom:190px}.title h1{font-size:26px}}
 </style>
 </head>
@@ -128,11 +131,13 @@ body.theme-desk button.on{background:#ff7549;color:#fff}
 'use strict';
 var PRODUCTS=[['1','丰田 Supra'],['2','兰博基尼发动机'],['3','小机械狗'],['大耳猴','大耳猴厨房'],['6666','大耳猴6合一']];
 var no=decodeURIComponent((location.search.match(/no=([^&]+)/)||[])[1]||'1');
+if(/[?&]embed=1/.test(location.search))document.body.classList.add('embed');
 var nav=document.getElementById('products');
 PRODUCTS.forEach(function(p){
   var a=document.createElement('a');a.href='/show3d.html?no='+encodeURIComponent(p[0]);a.textContent=p[1];
   if(p[0]===no)a.className='on';nav.appendChild(a);
 });
+if(document.body.classList.contains('embed'))document.getElementById('manualLink').style.display='none';
 document.getElementById('manualLink').href='/manuals/'+encodeURIComponent(no)+'.html';
 var canvas=document.getElementById('c3d');
 var renderer,camera,scene3,pivot,group,meshes=[],bounds,center,camDist=900,autoRotate=true,drag=false;
