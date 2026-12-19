@@ -11,7 +11,7 @@
  * ========================================================================= */
 'use strict';
 
-var CACHE = 'zaomeng-manual-v2';
+var CACHE = 'zaomeng-manual-v3';
 
 // 预缓存清单（相对 sw.js 所在目录解析）
 var PRECACHE = [
