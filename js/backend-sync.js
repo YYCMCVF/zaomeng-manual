@@ -70,8 +70,8 @@
         rec._needManual = !!p.manualUrl && (!rec.manualId || prevManualUrl !== p.manualUrl);
         return rec;
       });
+      /* 静态站：产品以线上清单为准，本地残留的旧产品不再保留 */
       server.forEach(function (p) { delete byNo[p.productNo]; });
-      Object.keys(byNo).forEach(function (no) { products.push(byNo[no]); });
 
       /* 3) 壁纸（广告位）：以后端为准合并（立即落盘，不依赖 IDB） */
       var wallpapers = S.lsGet('wallpapers', []) || [];
