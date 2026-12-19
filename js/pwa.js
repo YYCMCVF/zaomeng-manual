@@ -25,7 +25,7 @@
       'transform:translateX(-50%)',
       'padding:10px 18px',
       'border-radius:999px',
-      'background:#1E563E',
+      'background:#FF4D2E',
       'color:#fff',
       'font:600 13px/1 system-ui,sans-serif',
       'box-shadow:0 4px 20px rgba(0,0,0,.18)',
