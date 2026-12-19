@@ -15,7 +15,7 @@
 //    让 activate 里清理旧缓存的逻辑生效（旧缓存里可能存着同一个 URL 的旧版本）。
 // v20：服务端关闭「裸链接全公开」，旧缓存里存着未授权时期抓到的数据，
 //      必须换缓存名让 activate 把旧数据全部清掉，否则会看到过期内容。
-var CACHE = 'lego-pwa-v22-static';
+var CACHE = 'lego-pwa-v23-static';
 
 // 预缓存清单（相对 sw.js 所在目录解析）
 var PRECACHE = [
