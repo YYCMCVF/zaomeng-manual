@@ -117,6 +117,7 @@ body.embed .hint{display:none}
     <button id="boomBtn">💥 一键爆炸</button>
     <button id="buildBtn">🧩 拼搭动画</button>
     <button id="pistonBtn" style="display:none">⚙️ 活塞联动：开</button>
+    <a id="arLink" href="/ar.html" style="text-decoration:none;display:none"><button type="button" style="background:#ff7549;border-color:#ff7549;color:#fff;font-weight:700">📱 AR上桌</button></a>
     <button id="autoBtn" class="on">⟳ 自动旋转</button>
     <button id="themeBtn">🎨 换背景：摄影棚</button>
     <button id="resetBtn">◎ 复位视角</button>
@@ -140,6 +141,7 @@ PRODUCTS.forEach(function(p){
 });
 if(document.body.classList.contains('embed'))document.getElementById('manualLink').style.display='none';
 document.getElementById('manualLink').href='/manuals/'+encodeURIComponent(no)+'.html';
+if(no==='2')document.getElementById('arLink').style.display='';
 var canvas=document.getElementById('c3d');
 var renderer,camera,scene3,pivot,group,meshes=[],bounds,center,camDist=900,autoRotate=true,drag=false;
 var explodeT=0,explodeTarget=0,anim=null,hotAnchors=[];
