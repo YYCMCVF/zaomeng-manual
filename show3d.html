@@ -237,7 +237,17 @@ function init(scene,product){
   bounds=sceneBounds(scene);
   center={x:(bounds.min[0]+bounds.max[0])/2,y:(bounds.min[1]+bounds.max[1])/2,z:(bounds.min[2]+bounds.max[2])/2};
   var geoCache={},matCache={},edgeCache={};
+  // 5 款统一默认描边：浅色零件深色描边，黑色/深色零件白色描边
+  // （厨房以浅色为主所以黑描边明显；丰田/兰博/机械狗黑零件多，黑描边画在黑零件上看不见）。
   var edgeMat=new THREE.LineBasicMaterial({color:0x1a1a1a,transparent:true,opacity:0.62});
+  var edgeMatWhite=new THREE.LineBasicMaterial({color:0xffffff,transparent:true,opacity:0.85});
+  function edgeMatFor(hex){
+    var h=String(hex||'').replace('#','');
+    if(h.length!==6)return edgeMat;
+    var r=parseInt(h.slice(0,2),16),g=parseInt(h.slice(2,4),16),b=parseInt(h.slice(4,6),16);
+    var bright=(0.299*r+0.587*g+0.114*b)/255;
+    return bright<0.25?edgeMatWhite:edgeMat;
+  }
   (scene.parts||[]).forEach(function(p,pi){
     var geo=new THREE.BufferGeometry();
     geo.addAttribute('position',new THREE.BufferAttribute(new Float32Array(p.pos),3));
@@ -260,10 +270,17 @@ function init(scene,product){
     group.add(mesh);
     var edge=null;
     var partEdge=(scene.parts[inst.p]||{}).edge;
-    if(partEdge&&partEdge.length){
-      if(!edgeCache[inst.p]){var eg=new THREE.BufferGeometry();
-        eg.addAttribute('position',new THREE.BufferAttribute(new Float32Array(partEdge),3));edgeCache[inst.p]=eg;}
-      edge=new THREE.LineSegments(edgeCache[inst.p],edgeMat);
+    if(!edgeCache[inst.p]){
+      if(partEdge&&partEdge.length){
+        var eg=new THREE.BufferGeometry();
+        eg.addAttribute('position',new THREE.BufferAttribute(new Float32Array(partEdge),3));edgeCache[inst.p]=eg;
+      }else if(THREE.EdgesGeometry){
+        // 数据里没带描边的零件自动补描边，保证每款每个零件默认都有描边（和厨房一致）。
+        try{edgeCache[inst.p]=new THREE.EdgesGeometry(geo,24);}catch(e){edgeCache[inst.p]=null;}
+      }
+    }
+    if(edgeCache[inst.p]){
+      edge=new THREE.LineSegments(edgeCache[inst.p],edgeMatFor(c.hex));
       edge.matrixAutoUpdate=false;edge.matrix.copy(mesh.matrix);group.add(edge);
     }
     var dx=m[3]-center.x,dy=m[7]-center.y,dz=m[11]-center.z;
