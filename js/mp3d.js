@@ -65,6 +65,15 @@
   var floor, keyLight;
   var edgeCache = {};
   var edgeMaterial = null;
+  var edgeMaterialWhite = null;
+  // 5 款统一默认描边：浅色零件深色描边，黑色/深色零件白色描边。
+  function edgeMaterialFor(hex) {
+    var h = String(hex || '').replace('#', '');
+    if (h.length !== 6) return edgeMaterial;
+    var r = parseInt(h.slice(0, 2), 16), g = parseInt(h.slice(2, 4), 16), b = parseInt(h.slice(4, 6), 16);
+    var bright = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+    return bright < 0.25 ? edgeMaterialWhite : edgeMaterial;
+  }
   var autoRotate = false;
   var drag = false;
   // 71949 / 78c 是 LEGO 柔性软管（Studio 会展开成 71949.dat copy N 小节）。
@@ -474,6 +483,7 @@
     camera = new THREE.PerspectiveCamera(38, 1, 1, 20000);
     group = new THREE.Group();
     edgeMaterial = new THREE.LineBasicMaterial({ color: 0x1a1a1a, transparent: true, opacity: .62 });
+    edgeMaterialWhite = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: .85 });
     // pivot 作为旋转父节点：整组几何平移到原点后，旋转 pivot 即"绕模型自身中心"转，
     // 根除发动机包围盒中心离原点 1034 LDU 导致的"旋转飘走"。
     pivot = new THREE.Group();
@@ -554,7 +564,7 @@
           }
         }
         if (edgeCache[inst.p]) {
-          var edge = new THREE.LineSegments(edgeCache[inst.p], edgeMaterial);
+          var edge = new THREE.LineSegments(edgeCache[inst.p], edgeMaterialFor(colorInfo.hex));
           edge.matrixAutoUpdate = false;
           edge.matrix.copy(mesh.matrix);
           group.add(edge);
