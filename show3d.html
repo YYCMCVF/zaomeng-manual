@@ -116,6 +116,7 @@ body.embed .hint{display:none}
   <div class="btns">
     <button id="boomBtn">💥 一键爆炸</button>
     <button id="buildBtn">🧩 拼搭动画</button>
+    <button id="pistonBtn" style="display:none">⚙️ 活塞联动：开</button>
     <button id="autoBtn" class="on">⟳ 自动旋转</button>
     <button id="themeBtn">🎨 换背景：摄影棚</button>
     <button id="resetBtn">◎ 复位视角</button>
@@ -142,6 +143,7 @@ document.getElementById('manualLink').href='/manuals/'+encodeURIComponent(no)+'.
 var canvas=document.getElementById('c3d');
 var renderer,camera,scene3,pivot,group,meshes=[],bounds,center,camDist=900,autoRotate=true,drag=false;
 var explodeT=0,explodeTarget=0,anim=null,hotAnchors=[];
+var linkageOn=false,crankAngle=0,lastFrameT=0;
 var themes=[['theme-studio','摄影棚'],['theme-desk','桌面'],['theme-game','游戏场景']],themeIdx=0;
 var keyLight,fillLight;
 function $(id){return document.getElementById(id)}
@@ -177,6 +179,116 @@ function animateExplode(to,dur,done){
     applyExplode(from+(to-from)*e);
     if(k<1)anim=requestAnimationFrame(step);else{anim=null;if(done)done();}}
   anim=requestAnimationFrame(step);
+}
+/* ---- 兰博基尼发动机活塞联动（滑块-曲柄机构，按零件原理推导）----
+   零件：2850b 缸头 / 2851 活塞 / 2852 连杆 / 2853+2854 曲轴。
+   实测模型几何：左右两排各 6 缸、两根曲轴（轴线沿 Z），缸轴与竖直成 28°（V 角约 56°）；
+   活塞销到曲轴中心距离在 30~50 LDU 之间，即曲柄半径 r=10、连杆长 L=40、行程 20；
+   相邻缸一上一下（相位差 180°），左右两排同位置缸同相位。
+   活塞位置 s(φ)=r·cosφ+√(L²-(r·sinφ)²)，φ 为曲柄销相对缸轴的转角；
+   连杆大头跟随曲柄销作圆周运动、小头跟随活塞销，连杆随之摆动；曲轴整根绕自身轴线转。 */
+var CRANK_R=10,ROD_L=40;
+function sliderS(phi){var s=Math.sin(phi);return CRANK_R*Math.cos(phi)+Math.sqrt(ROD_L*ROD_L-CRANK_R*CRANK_R*s*s);}
+function crankPin(bank,phi){
+  var c=Math.cos(phi),s=Math.sin(phi);
+  return[bank.C[0]+CRANK_R*(c*bank.u[0]+s*bank.w[0]),
+         bank.C[1]+CRANK_R*(c*bank.u[1]+s*bank.w[1])];
+}
+function setupLinkage(){
+  if(no!=='2')return false;
+  var crankSegs=meshes.filter(function(it){return it.pn==='2854.dat';});
+  if(crankSegs.length<2)return false;
+  var xs=crankSegs.map(function(it){return it.base[0];}).sort(function(a,b){return a-b;});
+  var split=0,gap=0;
+  for(var i=1;i<xs.length;i++){if(xs[i]-xs[i-1]>gap){gap=xs[i]-xs[i-1];split=i;}}
+  if(gap<50)return false;
+  var banks=[xs.slice(0,split),xs.slice(split)].map(function(group){
+    var segs=crankSegs.filter(function(it){return group.indexOf(it.base[0])>=0;});
+    var cx=0,cy=0;segs.forEach(function(it){cx+=it.base[0];cy+=it.base[1];});
+    return{C:[cx/segs.length,cy/segs.length],u:[0,1],w:[-1,0]};
+  });
+  function bankOf(item){
+    return Math.abs(item.base[0]-banks[0].C[0])<=Math.abs(item.base[0]-banks[1].C[0])?0:1;
+  }
+  var pistons=meshes.filter(function(it){return it.pn==='2851.dat';});
+  var rods=meshes.filter(function(it){return it.pn==='2852.dat';});
+  if(pistons.length!==12||rods.length!==12)return false;
+  // 缸轴方向：活塞销相对曲轴中心的方向（两排分别平均）
+  banks.forEach(function(bank,bi){
+    var ux=0,uy=0,n=0;
+    pistons.forEach(function(it){
+      if(bankOf(it)!==bi)return;
+      var dx=it.base[0]-bank.C[0],dy=it.base[1]-bank.C[1],len=Math.sqrt(dx*dx+dy*dy)||1;
+      ux+=dx/len;uy+=dy/len;n++;
+    });
+    var len=Math.sqrt(ux*ux+uy*uy)||1;
+    bank.u=[ux/len,uy/len];bank.w=[-bank.u[1],bank.u[0]];
+  });
+  pistons.forEach(function(it){
+    var bi=bankOf(it),bank=banks[bi];
+    var s0=Math.hypot(it.base[0]-bank.C[0],it.base[1]-bank.C[1]);
+    it.link={type:'piston',bank:bank,phase:s0<ROD_L?Math.PI:0,P0:it.base.slice()};
+  });
+  rods.forEach(function(it){
+    var bi=bankOf(it),bank=banks[bi],best=null,bd=1e9;
+    pistons.forEach(function(p){
+      if(bankOf(p)!==bi)return;
+      var d=Math.abs(p.base[2]-it.base[2]);if(d<bd){bd=d;best=p;}
+    });
+    it.link={type:'rod',bank:bank,phase:best.link.phase,Q0:it.base.slice(),P0:best.base.slice(),
+      v0:Math.atan2(best.base[1]-it.base[1],best.base[0]-it.base[0])};
+  });
+  meshes.forEach(function(it){
+    if(it.link)return;
+    var bi=bankOf(it),bank=banks[bi];
+    var distC=Math.hypot(it.base[0]-bank.C[0],it.base[1]-bank.C[1]);
+    if(it.pn==='2853.dat'||it.pn==='2854.dat'||
+       ((it.pn==='3705.dat'||it.pn==='94925.dat'||it.pn==='4185.dat')&&distC<2)){
+      it.link={type:'crank',bank:bank,phase:0};
+    }else if(it.pn==='32062.dat'){
+      // 连杆大头的曲柄销轴：跟随曲柄销平移
+      var best=null,bd=1e9;
+      rods.forEach(function(r){
+        var d=Math.hypot(r.base[0]-it.base[0],r.base[1]-it.base[1])+Math.abs(r.base[2]-it.base[2]);
+        if(d<bd){bd=d;best=r;}
+      });
+      if(best&&bd<6)it.link={type:'pin',bank:best.link.bank,phase:best.link.phase};
+    }
+  });
+  return true;
+}
+function updateLinkage(theta){
+  var M=new THREE.Matrix4(),T=new THREE.Matrix4();
+  meshes.forEach(function(it){
+    var lk=it.link;if(!lk)return;
+    var bank=lk.bank,phi=lk.phase+theta;
+    if(lk.type==='piston'){
+      var ds=sliderS(phi)-sliderS(lk.phase);
+      M.makeTranslation(ds*bank.u[0],ds*bank.u[1],0).multiply(it.origM);
+    }else if(lk.type==='rod'){
+      var q=crankPin(bank,phi),q0=crankPin(bank,lk.phase);
+      var Q=[lk.Q0[0]+q[0]-q0[0],lk.Q0[1]+q[1]-q0[1]];
+      var ds2=sliderS(phi)-sliderS(lk.phase);
+      var P=[lk.P0[0]+ds2*bank.u[0],lk.P0[1]+ds2*bank.u[1]];
+      var alpha=Math.atan2(P[1]-Q[1],P[0]-Q[0])-lk.v0;
+      M.makeTranslation(Q[0],Q[1],lk.Q0[2])
+        .multiply(T.makeRotationZ(alpha))
+        .multiply(T.makeTranslation(-lk.Q0[0],-lk.Q0[1],-lk.Q0[2]))
+        .multiply(it.origM);
+    }else if(lk.type==='pin'){
+      var p=crankPin(bank,phi),p0=crankPin(bank,lk.phase);
+      M.makeTranslation(p[0]-p0[0],p[1]-p0[1],0).multiply(it.origM);
+    }else{ // crank：绕自身轴线（过 C、沿 Z）旋转
+      M.makeTranslation(bank.C[0],bank.C[1],0)
+        .multiply(T.makeRotationZ(theta))
+        .multiply(T.makeTranslation(-bank.C[0],-bank.C[1],0))
+        .multiply(it.origM);
+    }
+    it.mesh.matrix.copy(M);it.mesh.matrixWorldNeedsUpdate=true;
+    if(it.edge){it.edge.matrix.copy(M);it.edge.matrixWorldNeedsUpdate=true;}
+    it.base=[M.elements[12],M.elements[13],M.elements[14]];
+  });
+  applyExplode(explodeT);
 }
 function updateCam(){
   var dir=new THREE.Vector3(0.42,0.42,1).normalize();
@@ -286,7 +398,7 @@ function init(scene,product){
     var dx=m[3]-center.x,dy=m[7]-center.y,dz=m[11]-center.z;
     var len=Math.sqrt(dx*dx+dy*dy+dz*dz)||1;
     var pseudo=((idx*2654435761)%1000)/1000;
-    meshes.push({mesh:mesh,edge:edge,base:[m[3],m[7],m[11]],
+    meshes.push({mesh:mesh,edge:edge,pn:(scene.parts[inst.p]||{}).pn||'',origM:mesh.matrix.clone(),link:null,base:[m[3],m[7],m[11]],
       dir:[dx/len*(0.35+pseudo*0.65),dy/len*(0.35+pseudo*0.65),dz/len*(0.35+pseudo*0.65)],
       lift:0.25+pseudo*0.9});
   });
@@ -337,7 +449,17 @@ function init(scene,product){
     animateExplode(1,900,function(){setTimeout(function(){animateExplode(0,2600);},350);});
   });
   $('autoBtn').addEventListener('click',function(){autoRotate=!autoRotate;$('autoBtn').classList.toggle('on',autoRotate);});
-  $('resetBtn').addEventListener('click',function(){pivot.rotation.set(0,-0.5,0);camDist=baseDist;updateCam();animateExplode(0,800);});
+  if(setupLinkage()){
+    linkageOn=true;
+    var pb=$('pistonBtn');pb.style.display='';pb.classList.add('on');
+    $('pinfo').textContent=(product?product.partCount:meshes.length)+' 个零件 · 活塞联动中 · 拖动旋转';
+    pb.addEventListener('click',function(){
+      linkageOn=!linkageOn;
+      pb.textContent='⚙️ 活塞联动：'+(linkageOn?'开':'关');
+      pb.classList.toggle('on',linkageOn);
+    });
+  }
+  $('resetBtn').addEventListener('click',function(){pivot.rotation.set(0,-0.5,0);camDist=baseDist;updateCam();animateExplode(0,800);crankAngle=0;if(linkageOn||no==='2')updateLinkage(0);});
   $('themeBtn').addEventListener('click',function(){
     themeIdx=(themeIdx+1)%themes.length;
     document.body.className=themes[themeIdx][0]+(document.body.classList.contains('embed')?' embed':'');
@@ -346,11 +468,17 @@ function init(scene,product){
     else if(themeIdx===2){keyLight.intensity=0.85;fillLight.color.set(0x33ccff);}
     else{keyLight.intensity=0.75;fillLight.color.set(0x9fbaff);}
   });
-  (function loop(){
+  (function loop(now){
     if(autoRotate&&!drag)pivot.rotation.y+=0.004;
+    if(linkageOn){
+      var dt=lastFrameT?Math.min(0.05,(now-lastFrameT)/1000):0;
+      crankAngle+=dt*(Math.PI*2/1.8); // 曲轴约 1.8 秒一转，看得清每个活塞的往复
+      updateLinkage(crankAngle);
+    }
+    lastFrameT=now||0;
     renderer.render(scene3,camera);
     requestAnimationFrame(loop);
-  })();
+  })(0);
 }
 var cover=$('loadCover');
 cover.src='/assets/covers/'+encodeURIComponent(no)+'.png';
