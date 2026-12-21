@@ -30,14 +30,14 @@ window.__mpPromise=(function(){
     return fetch(url).then(function(res){
       if(!res.ok)throw new Error('HTTP '+res.status);
       return stream(res).then(function(buf){
-        if(window.caches){caches.open('show3d-v2').then(function(c){
+        if(window.caches){caches.open('show3d-v3').then(function(c){
           c.put(url,new Response(buf.slice(0),{headers:{'Content-Type':'application/gzip'}}));
         }).catch(function(){});}
         return buf;});
     });
   }
   if(window.caches){
-    return caches.open('show3d-v2').then(function(c){return c.match(url);})
+    return caches.open('show3d-v3').then(function(c){return c.match(url);})
       .then(function(hit){
         if(hit){window.__mpState.fromCache=true;window.__mpState.stage='读取本地缓存';
           return hit.arrayBuffer().then(function(b){
@@ -263,19 +263,24 @@ function setupLinkage(){
            凸轮轴上的凸轮件 6575（每缸一对、相位差 90°）、60483/60485、
            轴连接件 59443、轴套 3713 全部随轴转（机架件 32526 不转）。
      尾部：凸轮轴 94925(16齿) → 下轴 32269(20齿，中心距≈44.7) 反向 -0.64 倍，
-           下轴十字轴 24316 与链轮 94925 随轴转；
-           左右下轴与中间轴（十字轴 3706+链轮 94925）由 31 节链条 3711 连接，
-           三个链轮同为 16 齿，中间轴同为 -0.64 倍，链条沿三圆外切环路行走。 */
+           下轴轴件 87083/18654 与链轮 94925 随轴转；
+           2026-12-21 新版 IO（751 件）：左右下链轮仍为 94925（链节中心半径 23），
+           中间链轮换成 3648b(24齿，链节中心半径约 33)，链条 3711 增至 32 节；
+           中间轴角速度按线速度守恒 = -0.64×23/33 ≈ -0.446 倍，
+           链条沿三圆不等半径外切环路行走（弦线朝向，防穿帮）。 */
   var camCenters=meshes.filter(function(it){return it.pn==='32269.dat'&&it.base[2]<-300;})
     .map(function(it){return[it.base[0],it.base[1]];});
   var lowerCenters=meshes.filter(function(it){return it.pn==='32269.dat'&&it.base[2]>-50;})
     .map(function(it){return[it.base[0],it.base[1]];});
-  var chainGears=meshes.filter(function(it){return it.pn==='94925.dat'&&it.base[2]>15;})
-    .map(function(it){return[it.base[0],it.base[1]];});
-  var midCenter=null;
+  var chainGears=meshes.filter(function(it){
+      return (it.pn==='94925.dat'||it.pn==='3648b.dat')&&it.base[2]>15;})
+    .map(function(it){return{c:[it.base[0],it.base[1]],r:it.pn==='3648b.dat'?33:23};});
+  var midCenter=null,midRadius=23;
   if(chainGears.length===3){
-    midCenter=chainGears.slice().sort(function(a,b){return b[1]-a[1];})[0];
+    var midGear=chainGears.slice().sort(function(a,b){return b.c[1]-a.c[1];})[0];
+    midCenter=midGear.c;midRadius=midGear.r;
   }
+  var midRatio=-0.64*23/midRadius;
   function nearCenter(it,centers){
     for(var i=0;i<centers.length;i++){
       if(Math.hypot(it.base[0]-centers[i][0],it.base[1]-centers[i][1])<2)return centers[i];
@@ -283,8 +288,8 @@ function setupLinkage(){
     return null;
   }
   var camParts={'32269.dat':1,'94925.dat':1,'6575.dat':1,'60483.dat':1,'60485.dat':1,'59443.dat':1,'3713.dat':1};
-  var lowerParts={'32269.dat':1,'94925.dat':1,'24316.dat':1};
-  var midParts={'94925.dat':1,'3706.dat':1,'3713.dat':1};
+  var lowerParts={'32269.dat':1,'94925.dat':1,'24316.dat':1,'87083.dat':1,'18654.dat':1};
+  var midParts={'94925.dat':1,'3648b.dat':1,'3706.dat':1,'3713.dat':1};
   meshes.forEach(function(it){
     if(it.link)return;
     var c;
@@ -295,31 +300,38 @@ function setupLinkage(){
     }else if(lowerParts[it.pn]&&(c=nearCenter(it,lowerCenters))){
       it.link={type:'shaft',center:c,ratio:-0.64};
     }else if(midCenter&&midParts[it.pn]&&nearCenter(it,[midCenter])){
-      it.link={type:'shaft',center:midCenter,ratio:-0.64};
+      it.link={type:'shaft',center:midCenter,ratio:midRatio};
     }
   });
-  // 链条环路：三个链轮中心的外切圆环（半径 23，与链节中心实测位置吻合），顺时针行走。
+  // 链条环路：三个链轮的不等半径外切环路（下链轮半径 23、中间大链轮 33，
+  // 与链节中心实测位置吻合），顺时针行走。外切线法线 n 满足 n·(B-A)=Ra-Rb。
   // 链节是刚性弦：原点是钩口中心，节体朝向下一节的原点（弦线方向），不是环路切线方向。
   // 旧版用切线定朝向，在弯道上切线与弦线差约 20°，这个误差被带到直段后链节整体扭转穿帮；
   // 现改为每帧用「本节原点→下一节原点」的弦线方向定朝向，弯道/直段都严丝合缝。
   if(chainGears.length===3){
-    var sorted=chainGears.slice().sort(function(a,b){return a[0]-b[0];});
-    var centers=[sorted[0],midCenter,sorted[2]]; // 左下 → 中间上 → 右下（顺时针）
+    var lowers=chainGears.filter(function(g){return g.c!==midCenter;})
+      .sort(function(a,b){return a.c[0]-b.c[0];});
+    var centers=[lowers[0].c,midCenter,lowers[1].c]; // 左下 → 中间上 → 右下（顺时针）
+    var radii=[lowers[0].r,midRadius,lowers[1].r];
     var R=23,pts=[];
+    function tangentNormal(P,Q,rp,rq){
+      var d=[Q[0]-P[0],Q[1]-P[1]],dl=Math.hypot(d[0],d[1]);d=[d[0]/dl,d[1]/dl];
+      var a=(rp-rq)/dl,b=Math.sqrt(Math.max(0,1-a*a));
+      return[a*d[0]-b*d[1],a*d[1]+b*d[0]];
+    }
     for(var i=0;i<3;i++){
       var A=centers[i],B=centers[(i+1)%3],C2=centers[(i+2)%3];
-      var d=[B[0]-A[0],B[1]-A[1]],dl=Math.hypot(d[0],d[1]);d=[d[0]/dl,d[1]/dl];
-      var n=[-d[1],d[0]];
-      var d2=[C2[0]-B[0],C2[1]-B[1]],dl2=Math.hypot(d2[0],d2[1]);d2=[d2[0]/dl2,d2[1]/dl2];
-      var n2=[-d2[1],d2[0]];
-      pts.push([A[0]+R*n[0],A[1]+R*n[1]]);
-      pts.push([B[0]+R*n[0],B[1]+R*n[1]]);
+      var Ra=radii[i],Rb=radii[(i+1)%3],Rc=radii[(i+2)%3];
+      var n=tangentNormal(A,B,Ra,Rb);
+      var n2=tangentNormal(B,C2,Rb,Rc);
+      pts.push([A[0]+Ra*n[0],A[1]+Ra*n[1]]);
+      pts.push([B[0]+Rb*n[0],B[1]+Rb*n[1]]);
       var a1=Math.atan2(n[1],n[0]),a2=Math.atan2(n2[1],n2[0]);
       var da=(a2-a1)%(Math.PI*2);if(da>0)da-=Math.PI*2; // 顺时针绕 B
       var steps=Math.max(2,Math.round(Math.abs(da)/0.03));
       for(var s2=1;s2<steps;s2++){
         var a=a1+da*s2/steps;
-        pts.push([B[0]+R*Math.cos(a),B[1]+R*Math.sin(a)]);
+        pts.push([B[0]+Rb*Math.cos(a),B[1]+Rb*Math.sin(a)]);
       }
     }
     var cum=[0];
@@ -341,8 +353,8 @@ function setupLinkage(){
       }
       it.link={type:'chain',s0:best.s,P0:it.base.slice()};
     });
-    // 节距归一化：31 节、节距 16，环路周长约 504.5，原模型留了一个约 23 的闭合缺口；
-    // 统一成 30 个 16 节距 + 1 个缺口（周长-480），间距恒定不挤压，缺口位置与原模型一致。
+    // 节距归一化：新版 32 节、节距 16，环路周长约 518.4，原模型留了一个约 22 的闭合缺口；
+    // 统一成 31 个 16 节距 + 1 个缺口（周长-496），间距恒定不挤压，缺口位置与原模型一致。
     var chainItems=meshes.filter(function(it){return it.link&&it.link.type==='chain';})
       .sort(function(a,b){return a.link.s0-b.link.s0;});
     if(chainItems.length>2){
@@ -444,7 +456,9 @@ function updateLinkage(theta){
   });
   if(explodeT>0)applyExplode(explodeT);
   window.__linkageDebug={theta:theta,linked:linkedItems.length,
-    pistons:linkedItems.filter(function(i){return i.link.type==='piston';}).length};
+    pistons:linkedItems.filter(function(i){return i.link.type==='piston';}).length,
+    chain:linkedItems.filter(function(i){return i.link.type==='chain';}).length,
+    chainLoopTotal:chainLoop?chainLoop.total:0};
 }
 function updateCam(){
   var dir=new THREE.Vector3(0.42,0.42,1).normalize();
