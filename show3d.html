@@ -52,7 +52,7 @@ window.__mpPromise=(function(){
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{height:100%}
 body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;color:#f5f7fb;overflow:hidden;background:#0a0c12;transition:background .6s}
-body.theme-studio{background:radial-gradient(circle at 50% 30%,#2a2f42 0%,#12151f 55%,#07090f 100%)}
+body.theme-studio{background:#ffffff;color:#222}body.theme-studio .panel{background:rgba(255,255,255,.9);border-color:rgba(0,0,0,.12);color:#222}body.theme-studio .products a{background:rgba(255,255,255,.85);color:#333;border-color:rgba(0,0,0,.15)}body.theme-studio button{border-color:rgba(0,0,0,.2);background:rgba(255,255,255,.7)}
 body.theme-desk{background:linear-gradient(180deg,#f6eeda 0%,#ead9ba 60%,#d3ba8f 100%);color:#2b2118}
 body.theme-game{background:radial-gradient(circle at 50% 20%,#123a5c 0%,#0a1e3a 45%,#050a18 100%)}
 #stage{position:fixed;inset:0}
@@ -521,7 +521,7 @@ function init(scene,product){
   var geoCache={},matCache={},edgeCache={};
   // 5 款统一默认描边：浅色零件深色描边，黑色/深色零件白色描边
   // （厨房以浅色为主所以黑描边明显；丰田/兰博/机械狗黑零件多，黑描边画在黑零件上看不见）。
-  var edgeMat=new THREE.LineBasicMaterial({color:0x1a1a1a,transparent:true,opacity:0.62});
+  var edgeMat=new THREE.LineBasicMaterial({color:0x1a1a1a,transparent:true,opacity:0});
   var edgeMatWhite=new THREE.LineBasicMaterial({color:0xffffff,transparent:true,opacity:0.85});
   function edgeMatFor(hex){
     var h=String(hex||'').replace('#','');
@@ -542,7 +542,7 @@ function init(scene,product){
     var c=(scene.colors&&scene.colors[inst.c])||{hex:'#B0B0B0',alpha:255};
     var key=inst.c+'_'+(c.alpha<255?'t':'o');
     if(!matCache[key]){
-      matCache[key]=new THREE.MeshStandardMaterial({flatShading:true,color:c.hex,roughness:0.92,metalness:0,
+      matCache[key]=new THREE.MeshStandardMaterial({flatShading:true,color:c.hex,roughness:0.2,metalness:0,
         transparent:c.alpha<255,opacity:c.alpha<255?Math.max(0.25,c.alpha/255):1,side:THREE.DoubleSide});
     }
     var mesh=new THREE.Mesh(geo,matCache[key]);
