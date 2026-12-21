@@ -65,7 +65,7 @@ mv.addEventListener('progress',function(e){
 mv.addEventListener('load',function(){
   var pr=document.querySelector('.progress'); if(pr)pr.style.display='none';
   if(!mv.canActivateAR){
-    document.getElementById('tip').innerHTML='<b>这台设备/浏览器不支持 AR：</b>换安卓 Chrome 或苹果 Safari 打开这个页面，就能点按钮上桌。现在可以先拖动旋转看 3D。';
+    document.getElementById('tip').innerHTML='<b>这台设备/浏览器不支持真 AR：</b>不用谷歌服务也能上桌——<a href="/ar-cam.html" style="color:#ffb067;font-weight:800">点这里打开相机上桌版</a>，普通浏览器允许相机就能把发动机叠到你的桌子上。也可以先在这里拖动旋转看 3D。';
   }
 });
 mv.addEventListener('error',function(){
