@@ -298,7 +298,10 @@ function setupLinkage(){
       it.link={type:'shaft',center:midCenter,ratio:-0.64};
     }
   });
-  // 链条环路：三个链轮中心的外切圆环（半径 23，与链节中心实测位置吻合），顺时针行走
+  // 链条环路：三个链轮中心的外切圆环（半径 23，与链节中心实测位置吻合），顺时针行走。
+  // 链节是刚性弦：原点是钩口中心，节体朝向下一节的原点（弦线方向），不是环路切线方向。
+  // 旧版用切线定朝向，在弯道上切线与弦线差约 20°，这个误差被带到直段后链节整体扭转穿帮；
+  // 现改为每帧用「本节原点→下一节原点」的弦线方向定朝向，弯道/直段都严丝合缝。
   if(chainGears.length===3){
     var sorted=chainGears.slice().sort(function(a,b){return a[0]-b[0];});
     var centers=[sorted[0],midCenter,sorted[2]]; // 左下 → 中间上 → 右下（顺时针）
@@ -313,7 +316,7 @@ function setupLinkage(){
       pts.push([B[0]+R*n[0],B[1]+R*n[1]]);
       var a1=Math.atan2(n[1],n[0]),a2=Math.atan2(n2[1],n2[0]);
       var da=(a2-a1)%(Math.PI*2);if(da>0)da-=Math.PI*2; // 顺时针绕 B
-      var steps=Math.max(2,Math.round(Math.abs(da)/0.09));
+      var steps=Math.max(2,Math.round(Math.abs(da)/0.03));
       for(var s2=1;s2<steps;s2++){
         var a=a1+da*s2/steps;
         pts.push([B[0]+R*Math.cos(a),B[1]+R*Math.sin(a)]);
@@ -336,8 +339,29 @@ function setupLinkage(){
         var dd=Math.hypot(it.base[0]-px,it.base[1]-py);
         if(dd<bd){bd=dd;best={s:cum[i3]+Math.sqrt(vl2)*t,tan:Math.atan2(vy,vx)};}
       }
-      it.link={type:'chain',s0:best.s,tan0:best.tan,P0:it.base.slice()};
+      it.link={type:'chain',s0:best.s,P0:it.base.slice()};
     });
+    // 节距归一化：31 节、节距 16，环路周长约 504.5，原模型留了一个约 23 的闭合缺口；
+    // 统一成 30 个 16 节距 + 1 个缺口（周长-480），间距恒定不挤压，缺口位置与原模型一致。
+    var chainItems=meshes.filter(function(it){return it.link&&it.link.type==='chain';})
+      .sort(function(a,b){return a.link.s0-b.link.s0;});
+    if(chainItems.length>2){
+      var total=chainLoop.total,gapIdx=0,gapMax=-1;
+      chainItems.forEach(function(it,i){
+        var nxt=chainItems[(i+1)%chainItems.length];
+        var g=(nxt.link.s0-it.link.s0+total)%total;
+        if(g>gapMax){gapMax=g;gapIdx=i;}
+      });
+      var gapLen=total-16*(chainItems.length-1);
+      var startS=chainItems[(gapIdx+1)%chainItems.length].link.s0;
+      chainItems.forEach(function(it,i){
+        var order=(i-gapIdx-1+chainItems.length)%chainItems.length;
+        it.link.s0=startS+order*16;
+        it.link.nextGap=(order===chainItems.length-1)?gapLen:16;
+        var nxt=chainItems[(i+1)%chainItems.length];
+        it.link.dir0=Math.atan2(nxt.link.P0[1]-it.link.P0[1],nxt.link.P0[0]-it.link.P0[0]);
+      });
+    }
   }
   linkedItems=meshes.filter(function(it){return it.link;});
   // 透视缸盖 + 活塞/连杆高亮：缸盖半透明才能看见活塞在缸里往复，
@@ -400,10 +424,12 @@ function updateLinkage(theta){
         .multiply(T.makeRotationZ(lk.ratio*theta))
         .multiply(T.makeTranslation(-lk.center[0],-lk.center[1],0))
         .multiply(it.origM);
-    }else if(lk.type==='chain'){ // 链节沿三链轮环路行走（下轴 -0.64 倍，顺时针）
-      var cp=chainPointAt(lk.s0+0.64*chainLoop.radius*theta);
+    }else if(lk.type==='chain'){ // 链节沿三链轮环路行走（下轴 -0.64 倍，顺时针，线速度=0.64×环路半径与链轮同步）
+      var cs=lk.s0+0.64*chainLoop.radius*theta;
+      var cp=chainPointAt(cs),np=chainPointAt(cs+lk.nextGap);
+      var dir=Math.atan2(np.pos[1]-cp.pos[1],np.pos[0]-cp.pos[0]); // 弦线方向：本节原点指向下一节原点
       M.makeTranslation(cp.pos[0],cp.pos[1],lk.P0[2])
-        .multiply(T.makeRotationZ(cp.tan-lk.tan0))
+        .multiply(T.makeRotationZ(dir-lk.dir0))
         .multiply(T.makeTranslation(-lk.P0[0],-lk.P0[1],-lk.P0[2]))
         .multiply(it.origM);
     }else{ // crank：绕自身轴线（过 C、沿 Z）旋转
