@@ -64,6 +64,7 @@
   var baseCamDist = 400, modelSpan = 0, modelSpanH = 0;
   var floor, keyLight;
   var edgeCache = {};
+  var printCache = {}, printMat = null;
   var edgeMaterial = null;
   var edgeMaterialWhite = null;
   // 5 款统一默认描边：浅色零件深色描边，黑色/深色零件白色描边。
@@ -552,6 +553,22 @@
       mesh.castShadow = true;
       group.add(mesh);
       meshes.push(mesh);
+      var pr = part.print;
+      if (pr && pr.pos && pr.pos.length) {
+        if (!printCache[inst.p]) {
+          var pg = new THREE.BufferGeometry();
+          pg.addAttribute('position', new THREE.BufferAttribute(new Float32Array(pr.pos), 3));
+          pg.addAttribute('normal', new THREE.BufferAttribute(new Float32Array(pr.nrm), 3));
+          pg.addAttribute('color', new THREE.BufferAttribute(new Float32Array(pr.col), 3));
+          pg.setIndex(new THREE.BufferAttribute(new Uint32Array(pr.idx || []), 1));
+          printCache[inst.p] = pg;
+        }
+        if (!printMat) printMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .2, metalness: 0, side: THREE.DoubleSide });
+        var printMesh = new THREE.Mesh(printCache[inst.p], printMat);
+        printMesh.matrixAutoUpdate = false;
+        printMesh.matrix.copy(mesh.matrix);
+        group.add(printMesh);
+      }
       if (!materialInfo.transparent && THREE.LineSegments) {
         if (!edgeCache[inst.p]) {
           var partEdge = (scene.parts[inst.p] || {}).edge;
