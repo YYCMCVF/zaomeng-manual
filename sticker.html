@@ -111,7 +111,7 @@ body:not([data-mode=sheet]) .only-sheet{display:none!important}
    <button class="btn primary" id="projSheetBtn">上传 AI 整版贴纸（按刀模自动裁切）</button>
    <input type="file" id="projSheetFile" accept="image/*,.ai,.pdf,application/pdf" multiple hidden>
    <label>整版宽度 mm（传 .ai 自动读，不用填）<input id="projSheetW" type="number" value="197.7" step="0.1"></label>
-   <p class="small">可直接上传 <b>.ai 文件</b>，自动读文件里的真实尺寸，不用填宽度；传 PNG/JPG 图片才需要填整版宽度。整版拖到左边舞台也可以。橙色透明底和红刀模线自动去掉，逐张裁进图库。<b>点选一张，再点左边零件，直接贴上</b>（如 64680 大斜面，自动按面适配大小）。</p>
+   <p class="small">可直接上传 <b>.ai 文件</b>，自动读文件里的真实尺寸，不用填宽度；传 PNG/JPG 图片才需要填整版宽度。整版拖到左边舞台也可以。刀模请固定在 AI 第一个图层（图层名含「刀模」最好）：自动用刀模形状做剪贴蒙版，出血（刀模外 2–3mm）切掉、不串隔壁贴纸，每张按刀模尺寸建画布、导出 300dpi PNG 进图库。<b>点选一张，再点左边零件，直接贴上</b>（如 64680 大斜面，自动按面适配大小）。</p>
    <div id="projLib" class="libGrid"><p class="small libEmpty">图库还空：上传 AI 整版贴纸图，自动裁切后出现在这里</p></div>
    <button class="btn" id="projLibClear" style="display:none">清空图库</button>
    <button class="btn" id="projImgBtn">或上传单张贴纸图</button>
@@ -133,7 +133,7 @@ body:not([data-mode=sheet]) .only-sheet{display:none!important}
    <label>搜零件<input id="baseSearch" placeholder="输编号/名称，如 98138 / 光面"></label>
    <label>默认底件<select id="base"></select></label>
    <label id="sheetWLabel" class="only-sheet">整版宽度 mm（传 .ai 自动读，不用填）<input id="sheetW" type="number" value="197.7" step="0.1"></label>
-   <p class="small only-sheet" id="sheetHint">整版可直接传 .ai 文件（自动读真实尺寸，不用填宽度），也可传 PNG/JPG（填整版宽度）：橙色透明底和红刀模线自动去掉，逐张裁切后按尺寸自动匹配底件，不对再单独改。</p>
+   <p class="small only-sheet" id="sheetHint">整版可直接传 .ai 文件（自动读真实尺寸，不用填宽度），也可传 PNG/JPG（填整版宽度）：刀模固定在 AI 第一个图层：自动用刀模形状做剪贴蒙版，出血切掉、不串隔壁，每张按刀模尺寸建画布导出 300dpi PNG，再按尺寸自动匹配底件，不对再单独改。</p>
   </section>
   <section>
    <h2><i>✓</i>命名与磁力</h2>
@@ -314,7 +314,43 @@ function loadPdfJs(){
   document.head.appendChild(sc);});
  return pdfJsPromise;
 }
-// 返回 [{src:canvas, mmW, mmH, label}]，一页一张整版；尺寸从页面框读（pt→mm），不用手填
+// ===== 剪贴蒙版法 =====
+// 约定：刀模固定在 AI 第一个图层（图层名含「刀模」优先识别；没改名时按红色刀模线最多的图层识别）。
+// 做法跟 Illustrator 手工一样：隐藏刀模层渲染图案，刀模形状当剪贴蒙版逐张剪贴；
+// 出血是图案超出刀模的 2–3mm，蒙版外一律切掉，所以隔壁贴纸不会串进来、每张互不影响；
+// 每张贴纸单独建画布，画布尺寸 = 刀模尺寸，按 300dpi 导出 PNG（带 dpi 标记）。
+const STICKER_DPI=300;
+async function renderPdfPage(doc,page,scale,visibleIds){
+ const cfg=await doc.getOptionalContentConfig();
+ const groups=cfg.getGroups();
+ for(const id of Object.keys(groups))cfg.setVisibility(id,!visibleIds||visibleIds.has(id));
+ const vp=page.getViewport({scale});
+ const c=document.createElement("canvas");c.width=Math.round(vp.width);c.height=Math.round(vp.height);
+ const cx=c.getContext("2d",{willReadFrequently:true});
+ cx.fillStyle="#fff";cx.fillRect(0,0,c.width,c.height);
+ await page.render({canvasContext:cx,viewport:vp,optionalContentConfigPromise:Promise.resolve(cfg)}).promise;
+ return c;
+}
+async function findDieLayer(doc,page){
+ let cfg;try{cfg=await doc.getOptionalContentConfig()}catch(e){return null}
+ const groups=cfg.getGroups(),order=cfg.getOrder();
+ const ids=order.filter(id=>groups[id]);
+ if(ids.length<2)return null;
+ const named=ids.find(id=>/刀模|模切|die|cut/i.test(groups[id].name||""));
+ if(named)return {id:named,name:groups[named].name,ids};
+ // 没改名：逐层小图渲染，红色刀模线最多的那层就是刀模层（第一个图层通常就是它）
+ let best=null,bestRed=0;
+ for(const id of ids){
+  const c=await renderPdfPage(doc,page,0.5,new Set([id]));
+  const p=c.getContext("2d").getImageData(0,0,c.width,c.height).data;
+  let red=0;
+  for(let i=0;i<p.length;i+=4)if(p[i]>170&&p[i+1]<70&&p[i+2]<80&&(p[i]-p[i+1])>140)red++;
+  if(red>bestRed){bestRed=red;best=id}
+ }
+ return bestRed>200?{id:best,name:groups[best].name,ids}:null;
+}
+// 返回 [{src:图案canvas(已隐藏刀模层), die:刀模层canvas|null, mmW, mmH, label, dieName}]
+// 渲染倍率固定 300dpi（300/72），画布像素与真实尺寸一一对应
 async function aiPdfToSheets(file){
  const buf=await file.arrayBuffer();
  const head=new TextDecoder("latin1").decode(buf.slice(0,1024));
@@ -328,27 +364,63 @@ async function aiPdfToSheets(file){
   const page=await doc.getPage(pn);
   const vp1=page.getViewport({scale:1}); // 单位 pt，72pt=25.4mm
   const mmW=vp1.width*25.4/72, mmH=vp1.height*25.4/72;
-  // 渲染到约 2600px 宽（小贴纸也够清），总像素封顶防爆内存
-  let scale=Math.min(2600/vp1.width, 3600/Math.max(vp1.width,vp1.height));
-  scale=Math.max(scale,0.5);
-  const vp=page.getViewport({scale});
-  const c=document.createElement("canvas");c.width=Math.round(vp.width);c.height=Math.round(vp.height);
-  const cx=c.getContext("2d",{willReadFrequently:true});
-  cx.fillStyle="#fff";cx.fillRect(0,0,c.width,c.height);
-  await page.render({canvasContext:cx,viewport:vp}).promise;
-  out.push({src:c,mmW,mmH,label:doc.numPages>1?("-p"+pn):""});
+  const scale=STICKER_DPI/72;
+  const dieLayer=await findDieLayer(doc,page);
+  let src,die=null;
+  if(dieLayer){
+   src=await renderPdfPage(doc,page,scale,new Set(dieLayer.ids.filter(id=>id!==dieLayer.id)));
+   die=await renderPdfPage(doc,page,scale,new Set([dieLayer.id]));
+  }else{
+   src=await renderPdfPage(doc,page,scale,null);
+  }
+  out.push({src,die,mmW,mmH,label:doc.numPages>1?("-p"+pn):"",dieName:dieLayer?dieLayer.name:""});
  }
  try{doc.destroy()}catch(e){}
  return out;
 }
-// 一个上传文件 → 若干整版来源：图片一张（用手填宽度），.ai/.pdf 每页一张（自动真实宽度）
+// 一个上传文件 → 若干整版来源：图片一张（用手填宽度），.ai/.pdf 每页一张（自动真实宽度+刀模层）
 async function sheetSources(file,fallbackMm,onAiSize){
  if(isAiPdf(file)){
   const sheets=await aiPdfToSheets(file);
   if(sheets.length&&onAiSize)onAiSize(sheets[0].mmW,sheets[0].mmH);
-  return sheets.map(sh=>({src:sh.src,mm:sh.mmW,mmH:sh.mmH,label:sh.label,ai:true}));
+  return sheets.map(sh=>({src:sh.src,die:sh.die,mm:sh.mmW,mmH:sh.mmH,label:sh.label,ai:true,dieName:sh.dieName}));
  }
- return [{src:file,mm:fallbackMm,label:"",ai:false}];
+ return [{src:file,die:null,mm:fallbackMm,label:"",ai:false}];
+}
+// PNG 写 300dpi 标记（pHYs 块，11811 像素/米），导出的图在 PS/AI 里就是真实尺寸
+function crc32(bytes){
+ let table=crc32.table;
+ if(!table){table=crc32.table=new Int32Array(256);
+  for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;table[n]=c}}
+ let crc=-1;
+ for(let i=0;i<bytes.length;i++)crc=(crc>>>8)^table[(crc^bytes[i])&255];
+ return (crc^-1)>>>0;
+}
+async function pngBlob300(canvas){
+ const blob=await new Promise(r=>canvas.toBlob(r,"image/png"));
+ const buf=new Uint8Array(await blob.arrayBuffer());
+ const ppm=Math.round(STICKER_DPI/0.0254);
+ const chunk=new Uint8Array(21),dv=new DataView(chunk.buffer);
+ dv.setUint32(0,9);
+ chunk.set([0x70,0x48,0x59,0x73],4); // pHYs
+ dv.setUint32(8,ppm);dv.setUint32(12,ppm);chunk[16]=1; // 单位：米
+ dv.setUint32(17,crc32(chunk.subarray(4,17)));
+ // 插在 IHDR 后（文件头8 + IHDR块25 = 33）
+ const out=new Uint8Array(buf.length+21);
+ out.set(buf.subarray(0,33),0);out.set(chunk,33);out.set(buf.subarray(33),54);
+ return new Blob([out],{type:"image/png"});
+}
+// 画布定版：尺寸严格 = 刀模 mm × 300dpi，导出 PNG
+async function finalizeCropCanvas(cc,mmW,mmH){
+ if(mmW>0&&mmH>0){
+  const tw=Math.max(1,Math.round(mmW/25.4*STICKER_DPI)),th=Math.max(1,Math.round(mmH/25.4*STICKER_DPI));
+  if(tw!==cc.width||th!==cc.height){
+   const c2=document.createElement("canvas");c2.width=tw;c2.height=th;
+   const x2=c2.getContext("2d");x2.imageSmoothingEnabled=true;x2.imageSmoothingQuality="high";
+   x2.drawImage(cc,0,0,tw,th);cc=c2;
+  }
+ }
+ return pngBlob300(cc);
 }
 // ===== 按红刀模框精准裁切 =====
 // 原理：红线就是刀模框本身。逐个识别红色闭合框（整版外框排除、框内红色图案不算），
@@ -406,13 +478,16 @@ function dilateMask(mask,w,h,iters){
  }
  return cur;
 }
-async function cropByRedFrames(ctx,W,H,sheetMm){
- const p=ctx.getImageData(0,0,W,H).data;
+async function cropByRedFrames(ctx,W,H,sheetMm,dieCtx){
+ const p=(dieCtx||ctx).getImageData(0,0,W,H).data;
  const boxes=redFrameBoxes(p,W,H);
  if(boxes.length<2)return null;
  // 透明色：整版四角是橙色时，橙色=透明（紧容差，不误伤橙色图案渐变）
- const corner=[0,1,2].map(k=>(p[k]+p[(W-1)*4+k]+p[(H-1)*W*4+k]+p[(W*H-1)*4+k])/4);
- const orangeBg=corner[0]>200&&corner[1]>80&&corner[1]<190&&corner[2]<90;
+ const ap=ctx.getImageData(0,0,W,H).data;
+ // 橙色=透明色约定：整版大面积的标志橙（255,126,51）出现时，蒙版内橙色转透明
+ let orangeCount=0;
+ for(let i=0;i<W*H;i+=4)if(ap[i*4]>240&&ap[i*4+1]>100&&ap[i*4+1]<155&&ap[i*4+2]<80)orangeCount++;
+ const orangeBg=orangeCount>W*H*0.005;
  const crops=[];
  for(const b of boxes){
   const t=Math.max(1,Math.min(12,b.area/(2*(b.w+b.h)))); // 红线宽
@@ -451,7 +526,7 @@ async function cropByRedFrames(ctx,W,H,sheetMm){
   const fringe=dilateMask(frame,w,h,2);
   for(let j=0;j<w*h;j++){
    const r=sp[j*4],g=sp[j*4+1],bl=sp[j*4+2];
-   const isOrange=orangeBg&&Math.abs(r-corner[0])<22&&Math.abs(g-corner[1])<22&&Math.abs(bl-corner[2])<22;
+   const isOrange=orangeBg&&r>235&&g>95&&g<160&&bl<85;
    const isFringe=fringe[j]&&r>150&&g<120&&(r-g)>80;
    if(exterior[j]||frame[j]||isOrange||isFringe)sp[j*4+3]=0;
   }
@@ -467,20 +542,23 @@ async function cropByRedFrames(ctx,W,H,sheetMm){
   const cx2=cc.getContext('2d'),out=cx2.createImageData(cw,ch);
   for(let y=0;y<ch;y++)out.data.set(sp.subarray(((y+inset)*w+inset)*4,((y+inset)*w+inset+cw)*4),y*cw*4);
   cx2.putImageData(out,0,0);
-  const blob=await new Promise(r=>cc.toBlob(r,'image/png'));
   const cornerA=[0,cw-1,(ch-1)*cw,cw*ch-1].map(j=>out.data[j*4+3]);
   const round=Math.abs(cw-ch)/Math.max(cw,ch)<0.15&&cornerA.filter(a=>a===0).length>=3;
-  const m=matchBase(cw,ch,W,round,sheetMm); // 尺寸按刀模框中心线，不按图案
-  crops.push({blob,w:cw,h:ch,round,base:m.base,mmW:m.mmW,mmH:m.mmH,
-   match:`刀模框裁切 · 自动匹配 ${m.label}${m.mmW?` · ${m.mmW.toFixed(1)}×${m.mmH.toFixed(1)}mm`:''}`});
+  const m=matchBase(cw,ch,W,round,sheetMm); // 画布尺寸 = 刀模尺寸，不按图案
+  const blob=await finalizeCropCanvas(cc,m.mmW,m.mmH); // 300dpi PNG
+  crops.push({blob,w:Math.round(m.mmW/25.4*STICKER_DPI)||cw,h:Math.round(m.mmH/25.4*STICKER_DPI)||ch,round,base:m.base,mmW:m.mmW,mmH:m.mmH,
+   match:`剪贴蒙版 · 自动匹配 ${m.label}${m.mmW?` · ${m.mmW.toFixed(1)}×${m.mmH.toFixed(1)}mm · 300dpi`:''}`});
  }
  return crops.length>=2?crops:null;
 }
-async function cropSheetCrops(file,sheetMm){
+async function cropSheetCrops(file,sheetMm,dieCanvas){
  const img=await createImageBitmap(file);
  const c=document.createElement('canvas');c.width=img.width;c.height=img.height;
  const ctx=c.getContext('2d',{willReadFrequently:true});ctx.drawImage(img,0,0);
- const byFrame=await cropByRedFrames(ctx,c.width,c.height,sheetMm);
+ let dieCtx=null;
+ if(dieCanvas){const dc=document.createElement('canvas');dc.width=c.width;dc.height=c.height;
+  dieCtx=dc.getContext('2d',{willReadFrequently:true});dieCtx.drawImage(dieCanvas,0,0,c.width,c.height);}
+ const byFrame=await cropByRedFrames(ctx,c.width,c.height,sheetMm,dieCtx);
  if(byFrame)return byFrame;
  return cropSheetCropsLegacy(file,sheetMm);
 }
@@ -559,10 +637,10 @@ async function cropSheetCropsLegacy(file,sheetMm){
   const cx2=cc.getContext("2d"),out=cx2.createImageData(cw,ch);
   for(let y=0;y<ch;y++)out.data.set(sp.subarray(((y+y0)*b.w+x0)*4,((y+y0)*b.w+x0+cw)*4),y*cw*4);
   cx2.putImageData(out,0,0);
-  const blob=await new Promise(r=>cc.toBlob(r,"image/png"));
   const cornerA=[0,cw-1,(ch-1)*cw,cw*ch-1].map(j=>out.data[j*4+3]);
   const round=Math.abs(cw-ch)/Math.max(cw,ch)<0.15&&cornerA.filter(a=>a==0).length>=3;
   const m=matchBase(cw,ch,W,round,sheetMm);
+  const blob=await finalizeCropCanvas(cc,m.mmW,m.mmH);
   crops.push({blob,w:cw,h:ch,round,base:m.base,mmW:m.mmW,mmH:m.mmH,
    match:`自动匹配 ${m.label}${m.mmW?` · ${m.mmW.toFixed(1)}×${m.mmH.toFixed(1)}mm`:""}`});
  }
@@ -575,7 +653,7 @@ async function cropSheet(file){
    $("status").textContent="AI 文件真实尺寸 "+mmW.toFixed(1)+"×"+mmH.toFixed(1)+"mm，已自动填入，正在裁切…";});
  let total=0;
  for(const so of sources){
-  const crops=await cropSheetCrops(so.src,so.mm);
+  const crops=await cropSheetCrops(so.src,so.mm,so.die);
   crops.forEach((cr,i)=>items.push({blob:cr.blob,name:"sheet"+so.label+"-"+String(i+1).padStart(2,"0"),base:cr.base,match:cr.match}));
   total+=crops.length;
  }
@@ -1074,7 +1152,7 @@ async function projSheetImport(files){
      projStatus(aiInfo+'正在按刀模裁切…');});
    const base=f.name.replace(/\.[^.]+$/,'');
    for(const so of sources){
-    const crops=await cropSheetCrops(so.src,so.mm);
+    const crops=await cropSheetCrops(so.src,so.mm,so.die);
     crops.forEach((cr,i)=>{projLib.push({...cr,name:base+so.label+'-'+String(i+1).padStart(2,'0'),url:URL.createObjectURL(cr.blob),used:0});added++;});
    }
   }catch(e){projStatus('读取失败 '+f.name+'：'+(e.message||e));}
