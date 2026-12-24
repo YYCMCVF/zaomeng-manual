@@ -230,12 +230,12 @@
       return c;
     }
     var texture = new THREE.CubeTexture([
-      makeFace('#ffffff', '#2e2e2e', 40, 22, 80, .85),
-      makeFace('#f2f2f2', '#242424', 92, 40, 74, .70),
+      makeFace('#ffffff', '#707070', 40, 22, 80, .85),
+      makeFace('#f2f2f2', '#646464', 92, 40, 74, .70),
       makeFace('#ffffff', '#d9d9d9', 64, 34, 78, .90),
-      makeFace('#555555', '#333333', 64, 104, 60, .25),
-      makeFace('#ffffff', '#3a3a3a', 48, 26, 82, .85),
-      makeFace('#f5f5f5', '#2a2a2a', 96, 54, 76, .70)
+      makeFace('#909090', '#747474', 64, 104, 60, .25),
+      makeFace('#ffffff', '#7a7a7a', 48, 26, 82, .85),
+      makeFace('#f5f5f5', '#6a6a6a', 96, 54, 76, .70)
     ]);
     texture.needsUpdate = true;
     if (THREE.sRGBEncoding) texture.encoding = THREE.sRGBEncoding;
@@ -323,7 +323,7 @@
             // 金属：略加粗糙度让反射有"金属光泽"而非死镜面；强度调回适中，
             // 让金色本身的暖色透出来（过度 envMapIntensity 反而把金反射成灰=塑料感）。
             roughness: isSilver ? .08 : isGold ? .14 : isMetal ? .16 : isBlack ? .18 : isHose ? .68 : .45,
-            metalness: isMetal ? 1.0 : 0,
+            metalness: isMetal ? .92 : 0,
             envMap: studioEnv,
             envMapIntensity: isSilver ? 1.9 : isGold ? 1.6 : isMetal ? 1.45 : isBlack ? .6 : isHose ? .28 : 0,
             side: isSoft ? THREE.DoubleSide : THREE.FrontSide
