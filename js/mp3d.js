@@ -239,7 +239,45 @@
 
   var studioEnv = createStudioEnv();
 
-  function materialsFor(colorInfo, isSoft) {
+// 曲面平滑法线：同位置顶点中，面法线夹角<40°的才互相平均（圆柱/曲面棱面变顺滑），
+  // 直角/大角度边不平均，砖块棱角保持锐利。返回新的 normal 数组。
+  function smoothNormals(pos,idx){
+    var nv=pos.length/3, vn=new Float32Array(pos.length), out=new Float32Array(pos.length);
+    for(var t=0;t<idx.length;t+=3){
+      var a=idx[t]*3,b=idx[t+1]*3,c=idx[t+2]*3;
+      var ux=pos[b]-pos[a],uy=pos[b+1]-pos[a+1],uz=pos[b+2]-pos[a+2];
+      var vx=pos[c]-pos[a],vy=pos[c+1]-pos[a+1],vz=pos[c+2]-pos[a+2];
+      var nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx;
+      vn[a]+=nx;vn[a+1]+=ny;vn[a+2]+=nz;
+      vn[b]+=nx;vn[b+1]+=ny;vn[b+2]+=nz;
+      vn[c]+=nx;vn[c+1]+=ny;vn[c+2]+=nz;
+    }
+    var COS=Math.cos(40*Math.PI/180), map=new Map();
+    for(var i=0;i<nv;i++){
+      var k=Math.round(pos[i*3]*100)+','+Math.round(pos[i*3+1]*100)+','+Math.round(pos[i*3+2]*100);
+      var g=map.get(k); if(g)g.push(i); else map.set(k,[i]);
+    }
+    map.forEach(function(g){
+      if(g.length===1){var i=g[0]*3,l=Math.hypot(vn[i],vn[i+1],vn[i+2])||1;
+        out[i]=vn[i]/l;out[i+1]=vn[i+1]/l;out[i+2]=vn[i+2]/l;return;}
+      var clusters=[];
+      g.forEach(function(vi){
+        var i=vi*3,l=Math.hypot(vn[i],vn[i+1],vn[i+2])||1;
+        var dx=vn[i]/l,dy=vn[i+1]/l,dz=vn[i+2]/l,placed=false;
+        for(var ci=0;ci<clusters.length;ci++){
+          var cl=clusters[ci],cl2=Math.hypot(cl[0],cl[1],cl[2])||1;
+          if((cl[0]*dx+cl[1]*dy+cl[2]*dz)/cl2>COS){cl[0]+=vn[i];cl[1]+=vn[i+1];cl[2]+=vn[i+2];cl[3].push(vi);placed=true;break;}
+        }
+        if(!placed)clusters.push([vn[i],vn[i+1],vn[i+2],[vi]]);
+      });
+      clusters.forEach(function(cl){
+        var l=Math.hypot(cl[0],cl[1],cl[2])||1;
+        cl[3].forEach(function(vi){out[vi*3]=cl[0]/l;out[vi*3+1]=cl[1]/l;out[vi*3+2]=cl[2]/l;});
+      });
+    });
+    return out;
+  }
+    function materialsFor(colorInfo, isSoft) {
     var info = colorInfo || {};
     var hex = info.hex || '#B0B0B0';
     var alpha = Number(info.alpha);
@@ -274,7 +312,6 @@
         cache[cacheKey] = {
           transparent: false,
           normal: new THREE.MeshStandardMaterial({
-            flatShading: true,
             color: hex,
             // 金属：略加粗糙度让反射有"金属光泽"而非死镜面；强度调回适中，
             // 让金色本身的暖色透出来（过度 envMapIntensity 反而把金反射成灰=塑料感）。
@@ -524,7 +561,7 @@
     (scene.parts || []).forEach(function (p, pi) {
       var geo = new THREE.BufferGeometry();
       geo.addAttribute('position', new THREE.BufferAttribute(new Float32Array(p.pos), 3));
-      geo.addAttribute('normal', new THREE.BufferAttribute(new Float32Array(p.nrm), 3));
+      geo.addAttribute('normal', new THREE.BufferAttribute(smoothNormals(p.pos, p.idx || []), 3));
       geo.setIndex(new THREE.BufferAttribute(new Uint16Array(p.idx || []), 1));
       geoCache[pi] = geo;
     });
