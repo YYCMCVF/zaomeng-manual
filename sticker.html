@@ -33,6 +33,12 @@ select,input{background:#fff;color:#222;border:1px solid #d8dbe0;border-radius:1
 #projDrop{position:absolute;top:16px;left:16px;z-index:5;border:1.5px dashed #c9ccd2;background:rgba(255,255,255,.92);backdrop-filter:blur(8px);color:#555;border-radius:999px;padding:11px 20px;font-size:14px;cursor:pointer;box-shadow:0 4px 18px rgba(0,0,0,.06)}
 #projDrop.over{border-color:#ff7549;background:#fff3ec;color:#ff5a26}
 .stageHint{position:absolute;left:16px;bottom:14px;z-index:5;font-size:12px;color:#999;background:rgba(255,255,255,.85);padding:6px 12px;border-radius:999px;pointer-events:none}
+#stageBgToggle{position:absolute;top:16px;right:16px;z-index:6;border:1px solid #d8dbe0;background:rgba(255,255,255,.92);backdrop-filter:blur(8px);color:#444;border-radius:999px;padding:10px 18px;font-size:14px;cursor:pointer;box-shadow:0 4px 18px rgba(0,0,0,.06)}
+#stageBgToggle:hover{border-color:#ff7549;color:#ff5a26}
+body[data-stage-bg=dark] .stage,body[data-stage-bg=dark] #projCanvas{background:#3a3d42}
+body[data-stage-bg=dark] #projDrop,body[data-stage-bg=dark] #stageBgToggle{background:rgba(43,45,49,.92);border-color:#555a61;color:#eee}
+body[data-stage-bg=dark] .stageHint{background:rgba(43,45,49,.85);color:#ccc}
+body[data-stage-bg=dark] .emptyStage{color:#9aa0a8}body[data-stage-bg=dark] .emptyStage b{color:#c9ced6}
 .emptyStage{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;color:#bbb;pointer-events:none;text-align:center;padding:20px}
 .emptyStage b{font-size:20px;color:#ccc;font-weight:600}.emptyStage span{font-size:13px}
 /* 单图/整版舞台 */
@@ -75,6 +81,7 @@ body:not([data-mode=sheet]) .only-sheet{display:none!important}
    <canvas id="projCanvas"></canvas>
    <div class="emptyStage" id="projEmpty"><b>导入项目 .io</b><span>3D 展示后点击零件，贴纸贴到你点的那个面</span></div>
    <div id="projDrop">＋ 导入 .io 文件（拖到舞台也可以）</div>
+   <button id="stageBgToggle" title="浅色零件看不清时切深灰底">底色：白底</button>
    <input type="file" id="projIoFile" accept=".io" hidden>
    <div class="stageHint">拖动旋转 · 滚轮缩放 · 点击零件选中</div>
   </div>
@@ -424,7 +431,7 @@ function projInitScene(){
  projRenderer.setPixelRatio(Math.min(devicePixelRatio||1,2));
  if(THREE.sRGBEncoding)projRenderer.outputEncoding=THREE.sRGBEncoding;
  projCam=new THREE.PerspectiveCamera(38,1,1,30000);
- projScene=new THREE.Scene();projScene.background=new THREE.Color(0xffffff);
+ projScene=new THREE.Scene();projScene.background=new THREE.Color(document.body.dataset.stageBg==='dark'?0x3a3d42:0xffffff);
  projGroup=new THREE.Group();projScene.add(projGroup);
  projScene.add(new THREE.AmbientLight(0xffffff,0.55));
  const hemi=new THREE.HemisphereLight(0xffffff,0x999999,0.22);projScene.add(hemi);
@@ -774,4 +781,4 @@ $('projPack').onclick=()=>$('pack').click();
 window.addEventListener('resize',()=>{if(typeof projResize==='function')projResize()});
 setMode('project');
 </script>
-<script>new MutationObserver(()=>{const t=document.getElementById("projSel").textContent;document.getElementById("projEmpty").style.display=t.includes("还没导入")?"":"none"}).observe(document.getElementById("projSel"),{childList:true,characterData:true,subtree:true})</script><script>const st=document.querySelector(".stage");st.addEventListener("dragover",e=>{if(document.body.dataset.mode=="project"){e.preventDefault();document.getElementById("projDrop").classList.add("over")}});st.addEventListener("dragleave",()=>document.getElementById("projDrop").classList.remove("over"));st.addEventListener("drop",e=>{if(document.body.dataset.mode=="project"){e.preventDefault();document.getElementById("projDrop").classList.remove("over");const f=[...e.dataTransfer.files].find(f=>f.name.endsWith(".io"));if(f&&typeof projImportIo==="function")projImportIo(f)}})</script></body></html>
+<script>new MutationObserver(()=>{const t=document.getElementById("projSel").textContent;document.getElementById("projEmpty").style.display=t.includes("还没导入")?"":"none"}).observe(document.getElementById("projSel"),{childList:true,characterData:true,subtree:true})</script><script>const st=document.querySelector(".stage");st.addEventListener("dragover",e=>{if(document.body.dataset.mode=="project"){e.preventDefault();document.getElementById("projDrop").classList.add("over")}});st.addEventListener("dragleave",()=>document.getElementById("projDrop").classList.remove("over"));st.addEventListener("drop",e=>{if(document.body.dataset.mode=="project"){e.preventDefault();document.getElementById("projDrop").classList.remove("over");const f=[...e.dataTransfer.files].find(f=>f.name.endsWith(".io"));if(f&&typeof projImportIo==="function")projImportIo(f)}})</script><script>(function(){var btn=document.getElementById('stageBgToggle');function apply(dark){document.body.dataset.stageBg=dark?'dark':'light';btn.textContent=dark?'底色：深灰底':'底色：白底';try{localStorage.setItem('stickerStageBg',dark?'dark':'light')}catch(e){}if(window.projScene||typeof projScene!=='undefined'){try{projScene.background=new THREE.Color(dark?0x3a3d42:0xffffff)}catch(e){}}}var saved='light';try{saved=localStorage.getItem('stickerStageBg')||'light'}catch(e){}apply(saved==='dark');btn.addEventListener('click',function(){apply(document.body.dataset.stageBg!=='dark')});window.__applyStageBg=apply;})()</script></body></html>
