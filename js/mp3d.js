@@ -225,12 +225,12 @@
       return c;
     }
     var texture = new THREE.CubeTexture([
-      makeFace('#cfd8e6', '#2a3340', 40, 22, 70, .85),   // +X 右
-      makeFace('#aab4c4', '#1c232e', 92, 40, 64, .60),   // -X 左
+      makeFace('#eef3fa', '#5a6675', 40, 22, 80, .95),   // +X 右
+      makeFace('#d5dde8', '#454f5c', 92, 40, 74, .80),   // -X 左
       makeFace('#ffffff', '#c9d3e2', 64, 34, 78, .95),   // +Y 顶光（最亮）
-      makeFace('#14181f', '#05070a', 64, 104, 60, .18),  // -Y 地面（最暗）
-      makeFace('#e9eef7', '#3a4452', 48, 26, 72, .82),   // +Z 前
-      makeFace('#b9c2d2', '#232b36', 96, 54, 66, .60)    // -Z 后
+      makeFace('#3a424d', '#22282f', 64, 104, 60, .30),  // -Y 地面（最暗）
+      makeFace('#ffffff', '#66727f', 48, 26, 82, .95),   // +Z 前
+      makeFace('#dde4ee', '#4c5764', 96, 54, 76, .80)    // -Z 后
     ]);
     texture.needsUpdate = true;
     if (THREE.sRGBEncoding) texture.encoding = THREE.sRGBEncoding;
@@ -287,7 +287,8 @@
     var name = String(info.name || '');
     var isMetal = /chrome|metal|metallic|gold|silver|pearl|copper|bronze/i.test(name);
     var isGold = /gold/i.test(name);
-    var cacheKey = hex.toLowerCase() + '|' + alpha + '|' + (isTrans ? 't' : isSoft ? 's' : 'n') + (isMetal ? '|m' : '') + (isGold ? '|g' : '');
+    var isSilver = isMetal && !isGold && /silver|chrome/i.test(name);
+    var cacheKey = hex.toLowerCase() + '|' + alpha + '|' + (isTrans ? 't' : isSoft ? 's' : 'n') + (isMetal ? '|m' : '') + (isGold ? '|g' : '') + (isSilver ? '|sv' : '');
     var cache = isSoft ? softCache : matCache;
     if (!cache[cacheKey]) {
       if (isTrans) {
@@ -312,13 +313,13 @@
         cache[cacheKey] = {
           transparent: false,
           normal: new THREE.MeshStandardMaterial({
-            color: hex,
+            color: isSilver ? '#E9EDF1' : hex,
             // 金属：略加粗糙度让反射有"金属光泽"而非死镜面；强度调回适中，
             // 让金色本身的暖色透出来（过度 envMapIntensity 反而把金反射成灰=塑料感）。
-            roughness: isMetal ? .25 : .92,
+            roughness: isSilver ? .15 : isMetal ? .25 : .92,
             metalness: isMetal ? .9 : 0,
             envMap: studioEnv,
-            envMapIntensity: isGold ? 1.5 : isMetal ? 1.3 : 0,
+            envMapIntensity: isSilver ? 2.3 : isGold ? 1.4 : isMetal ? 1.3 : 0,
             side: isSoft ? THREE.DoubleSide : THREE.FrontSide
           })
         };
