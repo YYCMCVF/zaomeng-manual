@@ -53,7 +53,7 @@ select,input{background:#11141a;color:#eee;border:1px solid #3a4256;border-radiu
 <button class="btn" id="projRotate">旋转90°</button>
 <button class="btn primary" id="projApply">贴到这个零件</button>
 <button class="btn" id="projCrossToggle">跨件模式：关</button>
-<button class="btn primary" id="projCrossApply">跨件切分贴到所选零件</button>
+<button class="btn primary" id="projCrossApply">跨件整张覆盖所选零件</button>
 <button class="btn" id="projCrossClear">清空跨件选择</button>
 <button class="btn primary" id="projPack">打包下载三件套 zip</button>
 </div>
@@ -518,7 +518,7 @@ function projPick(cx,cy){
    const exist=projCross.findIndex(x=>x.it===it);
    if(exist>=0)projCross.splice(exist,1);else projCross.push({it,face:JSON.parse(JSON.stringify(projFace))});
    projItems.forEach(x=>{if(x.mesh.material.emissive)x.mesh.material.emissive.setHex(projCross.some(c=>c.it===x)?0x442200:0x000000)});
-   $('projSel').innerHTML='跨件模式：已选 <b>'+projCross.length+'</b> 个零件（'+projCross.map(c=>c.it.pn).join('、')+'）。上传一张贴纸图，点「跨件切分贴到所选零件」，自动按零件边界切分。';
+   $('projSel').innerHTML='跨件模式：已选 <b>'+projCross.length+'</b> 个零件（'+projCross.map(c=>c.it.pn).join('、')+'）。上传一张贴纸图，点「跨件整张覆盖所选零件」，整张不切分盖住零件缝隙。';
    projCrossPreview();return;
  }
  projItems.forEach(x=>{if(x.mesh.material.emissive)x.mesh.material.emissive.setHex(0x000000)});
@@ -617,49 +617,61 @@ function projCropCanvas(r){
  c.getContext('2d').drawImage(img,sx,sy,sw,sh,0,0,c.width,c.height);return c;
 }
 let projCrossPreviews=[];
+function projCrossCombined(){
+ const rects=projCrossRects();if(!rects)return null;
+ const U=projCross[0].face.world.u,V=projCross[0].face.world.v,N=projCross[0].face.world.n;
+ const U0=Math.min(...rects.map(r=>r.umin)),U1=Math.max(...rects.map(r=>r.umax));
+ const V0=Math.min(...rects.map(r=>r.vmin)),V1=Math.max(...rects.map(r=>r.vmax));
+ // combined center in world: project anchor center onto U/V then offset
+ const a=projCross[0].face.world.center;
+ const dot=(x,y)=>x[0]*y[0]+x[1]*y[1]+x[2]*y[2];
+ const cu=(U0+U1)/2-dot(a,U),cv=(V0+V1)/2-dot(a,V);
+ const center=[0,1,2].map(k=>a[k]+U[k]*cu+V[k]*cv);
+ return{rects,W:U1-U0,H:V1-V0,center,U,V,N};
+}
 function projCrossPreview(){
  projCrossPreviews.forEach(m=>{m.parent&&m.parent.remove(m);m.geometry.dispose();m.material.map&&m.material.map.dispose();m.material.dispose();});
  projCrossPreviews=[];
  if(!projCrossMode||!projImg||projCross.length<2)return;
- const rects=projCrossRects();if(!rects)return;
- rects.forEach(r=>{
-  const crop=projCropCanvas(r);
-  const tex=new THREE.Texture(crop);tex.needsUpdate=true;if(THREE.sRGBEncoding)tex.encoding=THREE.sRGBEncoding;
-  const face=r.c.face,W=face.faceW,H=face.faceH;
-  const toMp=a=>[a[0],-a[1],-a[2]];
-  const uM=v3(toMp(face.u)),vM=v3(toMp(face.v)),nM=v3(toMp(face.n)),cM=v3(toMp(face.center));
-  const mesh=new THREE.Mesh(new THREE.PlaneGeometry(W,H),
-   new THREE.MeshBasicMaterial({map:tex,transparent:true,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}));
-  mesh.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(uM,vM.clone().negate(),nM));
-  mesh.position.copy(cM).addScaledVector(nM,0.25);
-  r.c.it.mesh.add(mesh);projCrossPreviews.push(mesh);});
+ const comb=projCrossCombined();if(!comb)return;
+ const anchor=projCross[0];
+ // world center -> anchor local mp coords
+ const inv=new THREE.Matrix4().copy(anchor.it.mesh.matrixWorld).invert();
+ const cLocal=new THREE.Vector3(...comb.center).applyMatrix4(inv);
+ const tex=new THREE.Texture(projImg.img);tex.needsUpdate=true;if(THREE.sRGBEncoding)tex.encoding=THREE.sRGBEncoding;
+ const face=anchor.face;
+ const toMp=a=>[a[0],-a[1],-a[2]];
+ const uM=v3(toMp(face.u)),vM=v3(toMp(face.v)),nM=v3(toMp(face.n));
+ const mesh=new THREE.Mesh(new THREE.PlaneGeometry(comb.W,comb.H),
+  new THREE.MeshBasicMaterial({map:tex,transparent:false,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}));
+ mesh.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(uM,vM.clone().negate(),nM));
+ mesh.position.copy(cLocal).addScaledVector(nM,0.25);
+ anchor.it.mesh.add(mesh);projCrossPreviews.push(mesh);
 }
 async function projCrossApply(){
  if(projCross.length<2){projStatus('跨件模式先点选至少2个零件');return}
  if(!projImg){projStatus('先上传贴纸图');return}
- const rects=projCrossRects();let done=0;
- for(const r of rects){
-  const crop=projCropCanvas(r);
-  const blob=await new Promise(res=>crop.toBlob(res,'image/png'));
-  const sel=r.c.it;
-  const savedFace=JSON.parse(JSON.stringify(r.c.face));
-  savedFace.crossW=savedFace.faceW;savedFace.crossH=savedFace.faceH;
-  const pnClean=String(sel.pn).replace(/\s+copy(\s+\d+)?$/i,'').replace(/\.dat$/i,'');
-  const known=BASES.find(b=>b[0].toLowerCase()===pnClean.toLowerCase());
-  const img={blob,name:projImg.name+'-'+pnClean,img:crop,w:crop.width,h:crop.height};
-  const keepSel=projSel,keepFace=projFace;
-  projSel=sel;const pseudo=known?null:projPseudoBase();projSel=keepSel;
-  items.push({blob,name:img.name,base:known?known[0]+'tex.dat':pnClean+'tex.dat',
-   match:'跨件切分 · '+sel.pn+' '+savedFace.faceName+' · 切片'+Math.round(r.fx0*100)+'-'+Math.round(r.fx1*100)+'%',
-   custom:{pn:sel.pn,knownBase:known?known[0]+'tex.dat':null,pseudo,
-    texDat:(name)=>{const ks=projSel,kf=projFace,kr=projRot,ki=projImg;
-     projSel=sel;projFace=savedFace;projRot=0;projImg=img;
-     const out=projTexDat(name);
-     projSel=ks;projFace=kf;projRot=kr;projImg=ki;return out;}}});
-  done++;
- }
+ const comb=projCrossCombined();if(!comb)return;
+ const anchor=projCross[0],sel=anchor.it;
+ // combined center world -> anchor local LDraw coords
+ const inv=new THREE.Matrix4().copy(sel.mesh.matrixWorld).invert();
+ const cLocal=new THREE.Vector3(...comb.center).applyMatrix4(inv);
+ const savedFace=JSON.parse(JSON.stringify(anchor.face));
+ savedFace.center=[cLocal.x,-cLocal.y,-cLocal.z];
+ savedFace.crossW=comb.W;savedFace.crossH=comb.H;
+ const pnClean=String(sel.pn).replace(/\s+copy(\s+\d+)?$/i,'').replace(/\.dat$/i,'');
+ const known=BASES.find(b=>b[0].toLowerCase()===pnClean.toLowerCase());
+ const img=projImg;
+ const keepSel=projSel;projSel=sel;const pseudo=known?null:projPseudoBase();projSel=keepSel;
+ items.push({blob:img.blob,name:img.name,base:known?known[0]+'tex.dat':pnClean+'tex.dat',
+  match:'跨件整张覆盖 · '+projCross.map(c=>c.it.pn).join('+')+' · '+(comb.W*0.4).toFixed(1)+'×'+(comb.H*0.4).toFixed(1)+'mm 不切分盖缝',
+  custom:{pn:sel.pn,knownBase:known?known[0]+'tex.dat':null,pseudo,
+   texDat:(name)=>{const ks=projSel,kf=projFace,kr=projRot,ki=projImg;
+    projSel=sel;projFace=savedFace;projRot=0;projImg=img;
+    const out=projTexDat(name);
+    projSel=ks;projFace=kf;projRot=kr;projImg=ki;return out;}}});
  render();
- projStatus('跨件切分完成：'+done+'个零件各生成一张对应贴纸，共 '+items.length+' 张。打包下载三件套。');
+ projStatus('跨件整张覆盖完成：一张贴纸盖住 '+projCross.length+' 个零件缝隙，不切分。共 '+items.length+' 张，打包下载三件套。');
 }
 $('projCrossToggle').onclick=()=>{projCrossMode=!projCrossMode;
  $('projCrossToggle').textContent='跨件模式：'+(projCrossMode?'开（点零件多选）':'关');
@@ -683,7 +695,7 @@ $('projImgFile').onchange=async e=>{
  img.onload=()=>{projImg={blob:f,name:f.name.replace(/\.[^.]+$/,''),img,w:img.naturalWidth,h:img.naturalHeight};
   $('projImgThumb').src=url;$('projImgThumb').style.display='inline-block';
   projUpdatePreview();projCrossPreview();
-  projStatus(projCrossMode&&projCross.length>=2?'贴纸图已载入，已按零件边界切分预览，点「跨件切分贴到所选零件」确认':projSel?('贴纸图已载入，已预览贴到 '+projSel.pn+' '+projFace.faceName+'，点「贴到这个零件」确认'):'贴纸图已载入，先点选零件');};
+  projStatus(projCrossMode&&projCross.length>=2?'贴纸图已载入，已整张覆盖预览，点「跨件整张覆盖所选零件」确认':projSel?('贴纸图已载入，已预览贴到 '+projSel.pn+' '+projFace.faceName+'，点「贴到这个零件」确认'):'贴纸图已载入，先点选零件');};
  img.src=url;
 };
 $('projScale').oninput=e=>{projScale=+e.target.value;$('projScaleVal').textContent=projScale+'%';projUpdatePreview()};
