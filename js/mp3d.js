@@ -81,6 +81,11 @@
   // 软管本体是橡胶质感，且体积过大已做过顶点聚类抽稀（可能残留极小的针孔），
   // 因此归入 soft：双面渲染 + 低粗糙度的橡胶材质，外观与鲁棒性都更好。
   var SOFT_RE = /(^|[^a-z])(hy-|chang-|u9053|75c|73590|71949|78c|soft|hose|flexhose|flex_|flex-)/i;
+  function isHosePart(part) {
+    var pn = String((part && part.pn) || '');
+    if (/hose|tube|ribbed|flex|71949|71944|72853|57519|57539/i.test(pn)) return true;
+    return !(part && part.edge && part.edge.length) && part && part.idx && part.idx.length / 3 > 15000;
+  }
   var BRICK_UNIT_LDU = 20;
   var BRICK_UNIT_MM = 8;
   var LDU_TO_MM = BRICK_UNIT_MM / BRICK_UNIT_LDU;
@@ -225,12 +230,12 @@
       return c;
     }
     var texture = new THREE.CubeTexture([
-      makeFace('#f4f4f4', '#7a7a7a', 40, 22, 80, .85),
-      makeFace('#e2e2e2', '#5f5f5f', 92, 40, 74, .70),
+      makeFace('#ffffff', '#2e2e2e', 40, 22, 80, .85),
+      makeFace('#f2f2f2', '#242424', 92, 40, 74, .70),
       makeFace('#ffffff', '#d9d9d9', 64, 34, 78, .90),
       makeFace('#555555', '#333333', 64, 104, 60, .25),
-      makeFace('#ffffff', '#828282', 48, 26, 82, .85),
-      makeFace('#e8e8e8', '#666666', 96, 54, 76, .70)
+      makeFace('#ffffff', '#3a3a3a', 48, 26, 82, .85),
+      makeFace('#f5f5f5', '#2a2a2a', 96, 54, 76, .70)
     ]);
     texture.needsUpdate = true;
     if (THREE.sRGBEncoding) texture.encoding = THREE.sRGBEncoding;
@@ -241,7 +246,7 @@
 
 // 曲面平滑法线：同位置顶点中，面法线夹角<40°的才互相平均（圆柱/曲面棱面变顺滑），
   // 直角/大角度边不平均，砖块棱角保持锐利。返回新的 normal 数组。
-  function smoothNormals(pos,idx){
+  function smoothNormals(pos,idx,deg){
     var nv=pos.length/3, vn=new Float32Array(pos.length), out=new Float32Array(pos.length);
     for(var t=0;t<idx.length;t+=3){
       var a=idx[t]*3,b=idx[t+1]*3,c=idx[t+2]*3;
@@ -252,7 +257,7 @@
       vn[b]+=nx;vn[b+1]+=ny;vn[b+2]+=nz;
       vn[c]+=nx;vn[c+1]+=ny;vn[c+2]+=nz;
     }
-    var COS=Math.cos(40*Math.PI/180), map=new Map();
+    var COS=Math.cos((deg||40)*Math.PI/180), map=new Map();
     for(var i=0;i<nv;i++){
       var k=Math.round(pos[i*3]*100)+','+Math.round(pos[i*3+1]*100)+','+Math.round(pos[i*3+2]*100);
       var g=map.get(k); if(g)g.push(i); else map.set(k,[i]);
@@ -277,7 +282,7 @@
     });
     return out;
   }
-    function materialsFor(colorInfo, isSoft) {
+    function materialsFor(colorInfo, isSoft, isHose) {
     var info = colorInfo || {};
     var hex = info.hex || '#B0B0B0';
     var alpha = Number(info.alpha);
@@ -289,7 +294,7 @@
     var isGold = /gold/i.test(name);
     var isSilver = isMetal && !isGold && /silver|chrome/i.test(name);
     var isBlack = !isMetal && /^black$/i.test(name);
-    var cacheKey = hex.toLowerCase() + '|' + alpha + '|' + (isTrans ? 't' : isSoft ? 's' : 'n') + (isMetal ? '|m' : '') + (isGold ? '|g' : '') + (isSilver ? '|sv' : '');
+    var cacheKey = hex.toLowerCase() + '|' + alpha + '|' + (isTrans ? 't' : isSoft ? 's' : 'n') + (isMetal ? '|m' : '') + (isGold ? '|g' : '') + (isSilver ? '|sv' : '') + (isHose ? '|hose' : '');
     var cache = isSoft ? softCache : matCache;
     if (!cache[cacheKey]) {
       if (isTrans) {
@@ -314,13 +319,13 @@
         cache[cacheKey] = {
           transparent: false,
           normal: new THREE.MeshStandardMaterial({
-            color: isSilver ? '#E3E6E9' : isGold ? '#D9A62E' : isBlack ? '#101012' : hex,
+            color: isSilver ? '#C9CDD2' : isGold ? '#C9971F' : isBlack ? '#101012' : hex,
             // 金属：略加粗糙度让反射有"金属光泽"而非死镜面；强度调回适中，
             // 让金色本身的暖色透出来（过度 envMapIntensity 反而把金反射成灰=塑料感）。
-            roughness: isSilver ? .12 : isGold ? .18 : isMetal ? .20 : isBlack ? .18 : .45,
-            metalness: isMetal ? .95 : 0,
+            roughness: isSilver ? .08 : isGold ? .14 : isMetal ? .16 : isBlack ? .18 : isHose ? .16 : .45,
+            metalness: isMetal ? 1.0 : 0,
             envMap: studioEnv,
-            envMapIntensity: isSilver ? 1.6 : isGold ? 1.4 : isMetal ? 1.25 : isBlack ? .6 : 0,
+            envMapIntensity: isSilver ? 1.9 : isGold ? 1.6 : isMetal ? 1.45 : isBlack ? .6 : isHose ? .45 : 0,
             side: isSoft ? THREE.DoubleSide : THREE.FrontSide
           })
         };
@@ -563,7 +568,7 @@
     (scene.parts || []).forEach(function (p, pi) {
       var geo = new THREE.BufferGeometry();
       geo.addAttribute('position', new THREE.BufferAttribute(new Float32Array(p.pos), 3));
-      geo.addAttribute('normal', new THREE.BufferAttribute(smoothNormals(p.pos, p.idx || []), 3));
+      geo.addAttribute('normal', new THREE.BufferAttribute(smoothNormals(p.pos, p.idx || [], isHosePart(p) ? 80 : 40), 3));
       geo.setIndex(new THREE.BufferAttribute(new Uint16Array(p.idx || []), 1));
       geoCache[pi] = geo;
     });
@@ -574,7 +579,8 @@
       var part = scene.parts[inst.p] || {};
       var isSoft = SOFT_RE.test(part.pn || '');
       var colorInfo = (scene.colors && scene.colors[inst.c]) || { hex: '#B0B0B0', alpha: 255, isTrans: false };
-      var materialInfo = materialsFor(colorInfo, isSoft);
+      var isHose = isHosePart(part);
+      var materialInfo = materialsFor(colorInfo, isSoft, isHose);
       var mesh = new THREE.Mesh(geo, materialInfo.normal);
       if (materialInfo.transparent) {
         mesh.renderOrder = 2;
@@ -608,15 +614,25 @@
         printMesh.matrix.copy(mesh.matrix);
         group.add(printMesh);
       }
-      if (!materialInfo.transparent && THREE.LineSegments) {
+      if (!materialInfo.transparent && THREE.LineSegments && !isHose) {
         if (!edgeCache[inst.p]) {
           var partEdge = (scene.parts[inst.p] || {}).edge;
-          if (partEdge && partEdge.length) {
+          var nativeSeg = partEdge ? partEdge.length / 6 : 0;
+          if (nativeSeg >= 20) {
             var eg = new THREE.BufferGeometry();
             eg.addAttribute('position', new THREE.BufferAttribute(new Float32Array(partEdge), 3));
             edgeCache[inst.p] = eg;
           } else if (THREE.EdgesGeometry) {
-            try { edgeCache[inst.p] = new THREE.EdgesGeometry(geo, 24); } catch (e) { edgeCache[inst.p] = null; }
+            try {
+              var supplement = new THREE.EdgesGeometry(geo, 30);
+              var sp = supplement.attributes.position.array;
+              var merged = new Float32Array((partEdge ? partEdge.length : 0) + sp.length);
+              if (partEdge) merged.set(partEdge, 0);
+              merged.set(sp, partEdge ? partEdge.length : 0);
+              var mg = new THREE.BufferGeometry();
+              mg.addAttribute('position', new THREE.BufferAttribute(merged, 3));
+              edgeCache[inst.p] = mg;
+            } catch (e) { edgeCache[inst.p] = null; }
           }
         }
         if (edgeCache[inst.p]) {
