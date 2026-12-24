@@ -710,6 +710,7 @@
     var dir = new THREE.Vector3(.36, .46, 1).normalize();
     if (!viewTarget) viewTarget = center.clone();
     camera.position.copy(viewTarget).add(dir.clone().multiplyScalar(camDist));
+    camera.near=Math.max(0.5,camDist/200);camera.far=camDist*8+2000;camera.updateProjectionMatrix();
     camera.lookAt(viewTarget);
   }
 
