@@ -15,6 +15,33 @@ select,input{background:#11141a;color:#eee;border:1px solid #3a4256;border-radiu
 .item img{max-width:100%;height:90px;object-fit:contain;background:repeating-conic-gradient(#333 0 25%,#222 0 50%) 0 0/16px 16px;border-radius:6px}
 .item input{width:100%;margin:6px 0 4px;font-size:13px;padding:6px}.item select{width:100%;font-size:13px;padding:6px}
 .small{font-size:13px;color:#99a}#projDrop{border:2px dashed #556;padding:22px;text-align:center;border-radius:12px;color:#cdd;cursor:pointer}#projDrop.over{border-color:#ff7a1a;background:#241a12}#projCanvas{width:100%;height:calc(100vh - 150px);min-height:560px;display:block;background:#fff;border-radius:12px;touch-action:none}.match{font-size:12px;color:#ffb26b;margin-top:4px}.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.projLayout{position:relative;display:block;width:100%}.projSide{position:absolute;top:24px;right:16px;width:320px;max-width:calc(100% - 32px);max-height:calc(100vh - 190px);overflow:auto;background:rgba(17,20,26,.94);border:1px solid #2b3140;border-radius:12px;padding:14px;box-shadow:0 8px 32px rgba(0,0,0,.45);z-index:5}.projSide .row{flex-direction:column;align-items:stretch}.projSide .btn{width:100%}@media(max-width:900px){.projSide{position:static;width:100%;max-height:none;margin-top:12px}#projCanvas{height:62vh;min-height:420px}.wrap{padding:10px}}
+
+/* show3d-style fullscreen studio layout */
+html,body{height:100%;width:100%}
+body{background:#ffffff;color:#222;overflow:hidden;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+.wrap{height:100vh;height:100dvh;width:100%;max-width:none;margin:0;padding:0;display:flex;flex-direction:column;background:#fff}
+.wrap>h1{font-size:20px;letter-spacing:.02em;margin:0;padding:14px 16px 2px;color:#222}
+.wrap>p{font-size:12px;color:#666;margin:0;padding:0 16px 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card{flex:1;min-height:0;width:100%;margin:0;padding:6px 16px 12px;background:#fff;border:none;border-radius:0;display:flex;flex-direction:column}
+.tabs{display:flex;gap:8px;flex-wrap:wrap}
+.tabs button,.btn{border-radius:999px;border:1px solid rgba(0,0,0,.2);background:rgba(255,255,255,.85);color:#222;padding:9px 14px;font-size:13px;backdrop-filter:blur(10px)}
+.tabs button.on,.btn.primary{background:#ff7549;border-color:#ff7549;color:#fff;font-weight:700}
+select,input{background:#fff;color:#222;border:1px solid rgba(0,0,0,.2);border-radius:999px;padding:8px 12px;font-size:13px}
+.card>.row{margin:8px 0!important}
+.small{color:#777}
+#drop{border:2px dashed #bbb;color:#555;background:#fafafa}
+#drop.over,#projDrop.over{border-color:#ff7549;background:#fff3ec}
+.grid{flex:1;min-height:0;overflow:auto;align-content:start}
+.item{background:#fff;border-color:#e3e3e3;color:#222}
+#projectPanel{flex:1;min-height:0;display:flex;flex-direction:column}
+#projectPanel>p{margin:2px 0 8px}
+#projDrop{border:2px dashed #bbb;color:#555;background:rgba(255,255,255,.85);padding:12px;border-radius:999px}
+.projLayout{position:relative;flex:1;min-height:0;width:100%;display:block;margin-top:10px}
+#projCanvas{position:absolute;inset:0;width:100%;height:100%;min-height:0;margin:0!important;background:#ffffff;border-radius:16px;touch-action:none;cursor:grab}
+#projCanvas:active{cursor:grabbing}
+.projSide{position:absolute;right:14px;bottom:14px;top:auto;width:340px;max-width:calc(100% - 28px);max-height:calc(100% - 28px);overflow:auto;background:rgba(255,255,255,.92);border:1px solid rgba(0,0,0,.12);border-radius:20px;padding:14px 16px;box-shadow:0 18px 50px rgba(0,0,0,.18);backdrop-filter:blur(16px);z-index:6;color:#222}
+.projSide .small{color:#555}
+@media(max-width:900px){.projSide{left:10px;right:10px;bottom:10px;width:auto;max-height:46%}.wrap>p{display:none}}
 </style></head><body><div class="wrap">
 <h1>积木贴纸批量工具</h1>
 <p>贴纸图 → Studio 2.0 带贴纸零件（三件套：parts + connectivity 磁力 + collider 碰撞）。下载 zip 后解压，把三个文件夹合并复制到 <b>C:\Users\Administrator\AppData\Local\Stud.io\CustomParts\</b>，重启 Studio，在 Custom Parts 里找。</p>
@@ -702,5 +729,7 @@ $('projScale').oninput=e=>{projScale=+e.target.value;$('projScaleVal').textConte
 $('projRotate').onclick=()=>{projRot=(projRot+1)%4;projUpdatePreview()};
 $('projApply').onclick=projApplySticker;
 $('projPack').onclick=()=>$('pack').click();
+window.addEventListener('resize',()=>{if(typeof projResize==='function')projResize()});
+setMode('project');
 </script>
 </body></html>
