@@ -78,6 +78,25 @@ footer .btn{width:auto;padding:11px 26px}
 body[data-mode=project] .only-list{display:none!important}
 body:not([data-mode=project]) .only-project{display:none!important}
 body:not([data-mode=sheet]) .only-sheet{display:none!important}
+/* 零件单独界面（点模型零件跳转，大预览选贴纸） */
+#partEditor{position:fixed;inset:0;z-index:60;background:#fff;display:none;flex-direction:column}
+#partEditor.open{display:flex}
+.peHead{flex:0 0 58px;display:flex;align-items:center;gap:14px;padding:0 16px;border-bottom:1px solid #e6e6e6;background:#fff}
+.peHead h2{font-size:17px;margin:0;white-space:nowrap}
+.peHead .peFace{font-size:13px;color:#888;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.peHead .btn{width:auto;padding:9px 20px}
+.peBody{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 360px}
+.peStage{position:relative;min-width:0;min-height:0;background:#fff;overflow:hidden}
+body[data-stage-bg=dark] .peStage{background:#3a3d42}
+#peCanvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+#peCanvas:active{cursor:grabbing}
+.peSide{border-left:1px solid #e6e6e6;background:#fafbfc;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:14px}
+.peSide h3{font-size:13px;margin:0;color:#333;display:flex;align-items:center;gap:8px}
+.peSide h3 i{font-style:normal;background:#ff7549;color:#fff;width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:12px;flex:0 0 20px}
+#peLib{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;max-height:300px;overflow-y:auto;padding:2px}
+#peStatus{font-size:13px;color:#e05a1f;line-height:1.5;margin:0;min-height:20px}
+.peFoot{display:grid;grid-template-columns:1fr 1.4fr;gap:10px;margin-top:auto}
+@media(max-width:900px){.peBody{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) auto}.peSide{border-left:0;border-top:1px solid #e6e6e6;max-height:46dvh}}
 @media(max-width:900px){.headHint,.brand p{display:none}main{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) auto}aside{border-left:0;border-top:1px solid #e6e6e6;max-height:42dvh}.tabs button{padding:8px 10px;font-size:13px}}
 </style></head><body data-mode="project">
 <header>
@@ -97,7 +116,7 @@ body:not([data-mode=sheet]) .only-sheet{display:none!important}
    <div id="projDrop">＋ 导入 .io 文件（拖到舞台也可以）</div>
    <button id="stageBgToggle" title="浅色零件看不清时切深灰底">底色：白底</button>
    <input type="file" id="projIoFile" accept=".io" hidden>
-   <div class="stageHint">点零件面贴纸烘焙贴面 · 拖贴纸/选中零件移动 · 滚轮调大小 · Alt+拖旋转 · 拖其他处旋转视角</div>
+   <div class="stageHint">点模型零件 → 进入该零件界面选透明贴纸 · 贴好确认返回模型 · 拖其他处旋转视角</div>
   </div>
   <div id="listStage" class="only-list">
    <div id="drop">把贴纸图片 / .ai 整版文件拖到这里，或点击选择（可多张）</div>
@@ -130,9 +149,10 @@ body:not([data-mode=sheet]) .only-sheet{display:none!important}
    <h2><i>3</i>贴上</h2>
    <button class="btn primary" id="projApply">贴到这个零件</button>
    <button class="btn" id="projCrossToggle">跨件模式：关</button>
-   <button class="btn primary" id="projCrossApply">跨件整张覆盖所选零件</button>
+   <button class="btn primary" id="projCrossFill">跨件填充所选零件（顺形烘焙）</button>
+   <button class="btn" id="projCrossApply">跨件整张覆盖所选零件（不干胶盖缝）</button>
    <button class="btn" id="projCrossClear">清空跨件选择</button>
-   <p class="small">跨件：开跨件模式后点选多个零件，一张不干胶整张盖住零件缝隙，不切分。</p>
+   <p class="small">跨件填充：点选多个零件，一张贴纸顺每个零件形状烘焙填充对应部分，图案完整跨件、缝隙透出；整张覆盖：不干胶非透明盖住缝隙。</p>
    <h2 style="margin-top:14px"><i>✓</i>已贴清单（锁定）</h2>
    <div id="projList"><p class="small libEmpty">还没贴：贴上确认后锁定在这里，点其他零件不会消失，可逐张编辑/删</p></div>
   </section>
@@ -153,6 +173,39 @@ body:not([data-mode=sheet]) .only-sheet{display:none!important}
   </section>
  </aside>
 </main>
+<div id="partEditor">
+ <div class="peHead">
+  <button class="btn" id="peBack">← 返回模型</button>
+  <h2 id="peTitle">零件</h2>
+  <span class="peFace" id="peFaceInfo"></span>
+  <span style="flex:1"></span>
+  <button class="btn primary" id="peConfirmTop">贴好，返回模型</button>
+ </div>
+ <div class="peBody">
+  <div class="peStage">
+   <canvas id="peCanvas"></canvas>
+   <div class="stageHint">拖贴纸移动 · 滚轮调大小 · Alt+拖旋转 · 拖空白转视角 · 点零件其他面可换面</div>
+  </div>
+  <div class="peSide">
+   <h3><i>1</i>选透明贴纸（对应这个零件的面）</h3>
+   <button class="btn primary" id="peSheetBtn">上传 AI 整版贴纸（按刀模自动裁切）</button>
+   <div id="peLib"><p class="small libEmpty">图库还空：上传 AI 整版贴纸，裁切后在这里选一张</p></div>
+   <button class="btn" id="peImgBtn">或上传单张贴纸图</button>
+   <img id="peThumb" style="display:none;width:100%;height:100px;object-fit:contain;border-radius:12px;border:1px solid #e6e6e6;background:repeating-conic-gradient(#eee 0 25%,#fff 0 50%) 0 0/16px 16px">
+   <h3><i>2</i>调整位置</h3>
+   <div class="scaleRow"><span>大小</span><input type="range" id="peScale" min="20" max="250" value="100"><span id="peScaleVal">100%</span></div>
+   <div class="scaleRow"><span>旋转</span><input type="range" id="peAngle" min="-180" max="180" value="0"><span id="peAngleVal">0°</span></div>
+   <button class="btn" id="peRotate">旋转 90°</button>
+   <p class="small">贴纸按刀模真实尺寸完整贴合零件表面，顺零件形状沿表面展开，只裁掉超出零件的部分，不缩小、不缺块。透明区不显示，导图已去黑白圈只留图案。</p>
+   <button class="btn" id="peCrossBtn">这张贴纸要跨多个零件填充 →</button>
+   <p id="peStatus"></p>
+   <div class="peFoot">
+    <button class="btn" id="peCancel">取消返回</button>
+    <button class="btn primary" id="peConfirm">贴好，返回模型</button>
+   </div>
+  </div>
+ </div>
+</div>
 <footer>
  <span class="listTitle">贴纸清单</span>
  <span class="status"><span id="status"></span><span id="projStatus"></span></span>
@@ -419,8 +472,53 @@ async function pngBlob300(canvas){
  out.set(buf.subarray(0,33),0);out.set(chunk,33);out.set(buf.subarray(33),54);
  return new Blob([out],{type:"image/png"});
 }
-// 画布定版：尺寸严格 = 刀模 mm × 300dpi，导出 PNG
+// 导图去黑白圈：贴纸图案外圈的黑圈+白圈（外形线/白底圈）去掉，只留图案，背景透明。
+// 从透明/边界向内淹，只吃与外圈连通的黑/白/灰中性色层（限深度防吃进图案），
+// 被彩色图案包住的黑白（黑字、白墨）保留。
+function stripBlackWhiteRings(cc){
+ try{
+  const w=cc.width,h=cc.height;if(w<8||h<8)return cc;
+  const cx=cc.getContext('2d',{willReadFrequently:true});
+  const im=cx.getImageData(0,0,w,h),sp=im.data;
+  const neutral=j=>{const r=sp[j*4],g=sp[j*4+1],b=sp[j*4+2];
+   return Math.max(r,g,b)-Math.min(r,g,b)<20;};
+  const maxDepth=Math.max(4,Math.round(Math.min(w,h)*0.10));
+  const dist=new Int32Array(w*h).fill(-1),queue=[];
+  const seed=(x,y)=>{const j=y*w+x;
+   if(dist[j]>=0)return;
+   if(sp[j*4+3]<10){dist[j]=0;queue.push(j);}
+   else if(neutral(j)){dist[j]=1;queue.push(j);}};
+  for(let x=0;x<w;x++){seed(x,0);seed(x,h-1);}
+  for(let y=0;y<h;y++){seed(0,y);seed(w-1,y);}
+  // 已有透明区也作为起点（圈在透明背景里）
+  for(let j=0;j<w*h;j++)if(sp[j*4+3]<10&&dist[j]<0){dist[j]=0;queue.push(j);}
+  let head=0,changed=0;
+  while(head<queue.length){
+   const cur=queue[head++],d=dist[cur];
+   if(d>=1&&d<=maxDepth&&sp[cur*4+3]>0){sp[cur*4+3]=0;changed++;}
+   if(d>=maxDepth)continue;
+   const x=cur%w,y=(cur/w)|0;
+   const nb=[[x-1,y],[x+1,y],[x,y-1],[x,y+1]];
+   for(const[nx,ny]of nb){
+    if(nx<0||ny<0||nx>=w||ny>=h)continue;
+    const j=ny*w+nx;
+    if(dist[j]>=0)continue;
+    if(sp[j*4+3]<10){dist[j]=d;queue.push(j);}
+    else if(neutral(j)){dist[j]=d+1;queue.push(j);}
+   }
+  }
+  // 圈层边缘抗锯齿灰边：紧贴透明区的中性色像素一并去掉
+  const gone=new Uint8Array(w*h);
+  for(let j=0;j<w*h;j++)gone[j]=sp[j*4+3]===0?1:0;
+  const near=dilateMask(gone,w,h,1);
+  for(let j=0;j<w*h;j++)if(near[j]&&sp[j*4+3]>0&&neutral(j)){sp[j*4+3]=0;changed++;}
+  if(changed)cx.putImageData(im,0,0);
+ }catch(e){}
+ return cc;
+}
+// 画布定版：尺寸严格 = 刀模 mm × 300dpi，导出 PNG（去黑白圈，只留图案透明）
 async function finalizeCropCanvas(cc,mmW,mmH){
+ stripBlackWhiteRings(cc);
  if(mmW>0&&mmH>0){
   const tw=Math.max(1,Math.round(mmW/25.4*STICKER_DPI)),th=Math.max(1,Math.round(mmH/25.4*STICKER_DPI));
   if(tw!==cc.width||th!==cc.height){
@@ -770,6 +868,7 @@ function makeZipBlob(entries){
 let projCrossMode=false,projCross=[];
 let projArmed=false,projEditing=-1;
 let projLib=[],projLibSel=-1,projLibArmed=false;
+let peOpen=false;
 let projIoRaw=null; // 原始 IO 文件 {name,buf}，保存 IO 时原样保留其余文件
 let projLibs=null,projScene=null,projCam=null,projRenderer=null,projGroup=null,projItems=[],projData=null,projSel=null,projFace=null,projPreview=null,projImg=null;
 let projOrbit={az:-0.66,pol:1.08,dist:900,tx:0,ty:0,tz:0},projRadius=300,projScale=100,projRot=0,projOff=[0,0],projAngle=0;
@@ -910,7 +1009,7 @@ function projInitScene(){
    projOrbit.dist=Math.max(projRadius*0.4,Math.min(projRadius*6,projOrbit.dist*pinch/Math.max(1,nd)));pinch=nd;projUpdateCam()}},{passive:true});
  canvas.addEventListener('touchend',e=>{if(drag&&!stDrag&&e.changedTouches.length===1&&moved<=4)projPick(e.changedTouches[0].clientX,e.changedTouches[0].clientY);drag=false;stDrag=null;pinch=0});
  window.addEventListener('resize',projResize);
- (function loop(){requestAnimationFrame(loop);if(projScene&&$('projectPanel').style.display!=='none')projRenderer.render(projScene,projCam)})();
+ (function loop(){requestAnimationFrame(loop);if(projScene&&!peOpen&&$('projectPanel').style.display!=='none')projRenderer.render(projScene,projCam)})();
 }
 function projResize(){if(!projRenderer)return;const c=$('projCanvas'),w=c.clientWidth,h=c.clientHeight;if(!w||!h)return;
  projRenderer.setSize(w,h,false);projCam.aspect=w/h;projCam.updateProjectionMatrix();projUpdateCam();}
@@ -1013,11 +1112,28 @@ function projPick(cx,cy){
  if(projEditing>=0&&projSel&&it!==projSel){
   projStatus('正在编辑清单第 '+(projEditing+1)+' 张，先点「确认修改」锁定，再选其他零件');return;}
  projSel=it;projRot=0;projAngle=0;projOff=[0,0];projScale=100;{const sc=$('projScale');if(sc){sc.value=100;$('projScaleVal').textContent='100%'}}
- // 世界 → 零件本地 mp 坐标 → LDraw 坐标 (x,-y,-z)
  const inv=(function(m){var inv=new THREE.Matrix4();return inv.invert?inv.copy(m).invert():inv.getInverse(m)})(it.mesh.matrixWorld);
  const lp=hit.point.clone().applyMatrix4(inv);
- // hit.face.normal 本来就是零件本地坐标，不能再乘逆矩阵（旧写法把法向转错，贴纸 sideways 悬空）
  let ln=hit.face?hit.face.normal.clone().normalize():new THREE.Vector3(0,1,0);
+ const faceName=projComputeFace(it,lp,ln,hit.faceIndex!=null?hit.faceIndex:-1);
+ // 高亮选中
+ if(projCrossMode){
+   const exist=projCross.findIndex(x=>x.it===it);
+   if(exist>=0)projCross.splice(exist,1);else projCross.push({it,face:JSON.parse(JSON.stringify(projFace))});
+   projItems.forEach(x=>{if(x.mesh.material.emissive)x.mesh.material.emissive.setHex(projCross.some(c=>c.it===x)?0x442200:0x000000)});
+   $('projSel').innerHTML='跨件模式：已选 <b>'+projCross.length+'</b> 个零件（'+projCross.map(c=>c.it.pn).join('、')+'）。上传一张贴纸图，点「跨件整张覆盖所选零件」，整张不切分盖住零件缝隙。';
+   projCrossPreview();return;
+ }
+ projItems.forEach(x=>{if(x.mesh.material.emissive)x.mesh.material.emissive.setHex(0x000000)});
+ if(it.mesh.material.emissive)it.mesh.material.emissive.setHex(0x442200);
+ $('projSel').innerHTML='已选零件 <b>'+it.pn+'</b> · '+faceName+' · 面约 '+(projFace.faceW*0.4).toFixed(1)+'×'+(projFace.faceH*0.4).toFixed(1)+'mm。已进入零件界面选贴纸，贴好确认返回模型。';
+ if(projArmed&&projImg){projAutoFit();projUpdatePreview();
+  projStatus('贴纸已烘焙贴合 '+it.pn+' '+faceName+'，完整贴合表面，只裁超出零件部分。');}
+ else if(projPreview){projPreview.parent&&projPreview.parent.remove(projPreview);projPreview.geometry.dispose();projPreview.material.dispose();projPreview=null;}
+ peOpenEditor();
+}
+function projComputeFace(it,lp,ln,hitFaceIdx){
+ const inv=(function(m){var inv=new THREE.Matrix4();return inv.invert?inv.copy(m).invert():inv.getInverse(m)})(it.mesh.matrixWorld);
  const centerL=[lp.x,-lp.y,-lp.z];
  let nL=[ln.x,-ln.y,-ln.z];const nl=Math.hypot(...nL)||1;nL=nL.map(v=>v/nl);
  // 面内坐标轴：u 右、v 下（LDraw 上 = -y）
@@ -1033,7 +1149,6 @@ function projPick(cx,cy){
  // 面范围：只取与点击三角面共面且连通的那一面（不要整件范围，否则贴纸悬空/盖整件）
  const pos=it.part.pos,idx=it.part.idx||[];let pts=[];
  const P=i=>[pos[i*3],-pos[i*3+1],-pos[i*3+2]];
- const hitFaceIdx=hit.faceIndex!=null?hit.faceIndex:-1;
  let faceTris=[];
  if(idx.length&&hitFaceIdx>=0){
   const triN=t=>{const a=P(idx[t*3]),b=P(idx[t*3+1]),c=P(idx[t*3+2]);
@@ -1075,36 +1190,18 @@ function projPick(cx,cy){
  const dv=cv-(centerL[0]*v[0]+centerL[1]*v[1]+centerL[2]*v[2]);
  const center=[centerL[0]+u[0]*du+v[0]*dv,centerL[1]+u[1]*du+v[1]*dv,centerL[2]+u[2]*du+v[2]*dv];
  const faceName=Math.abs(nL[1])>0.9?(nL[1]<0?'顶面':'底面'):Math.abs(nL[2])>0.9?(nL[2]>0?'正面':'背面'):Math.abs(nL[0])>0.9?(nL[0]>0?'右侧面':'左侧面'):'斜面';
- projFace={center,n:nL,u,v,faceW:Math.max(faceW,4),faceH:Math.max(faceH,4),faceName};
+ projFace={center,n:nL,u,v,faceW:Math.max(faceW,4),faceH:Math.max(faceH,4),faceName,seedTri:hitFaceIdx};
  {const rot=new THREE.Matrix3().getNormalMatrix(it.mesh.matrixWorld);
   const toW=a=>{const m=[a[0],-a[1],-a[2]];const vv=new THREE.Vector3(m[0],m[1],m[2]).applyMatrix3(rot).normalize();return[vv.x,vv.y,vv.z]};
   const cMp=[center[0],-center[1],-center[2]];
   const cw=new THREE.Vector3(cMp[0],cMp[1],cMp[2]).applyMatrix4(it.mesh.matrixWorld);
   projFace.world={center:[cw.x,cw.y,cw.z],u:toW(u),v:toW(v),n:toW(nL)};}
- // 高亮选中
- if(projCrossMode){
-   const exist=projCross.findIndex(x=>x.it===it);
-   if(exist>=0)projCross.splice(exist,1);else projCross.push({it,face:JSON.parse(JSON.stringify(projFace))});
-   projItems.forEach(x=>{if(x.mesh.material.emissive)x.mesh.material.emissive.setHex(projCross.some(c=>c.it===x)?0x442200:0x000000)});
-   $('projSel').innerHTML='跨件模式：已选 <b>'+projCross.length+'</b> 个零件（'+projCross.map(c=>c.it.pn).join('、')+'）。上传一张贴纸图，点「跨件整张覆盖所选零件」，整张不切分盖住零件缝隙。';
-   projCrossPreview();return;
- }
- projItems.forEach(x=>{if(x.mesh.material.emissive)x.mesh.material.emissive.setHex(0x000000)});
- if(it.mesh.material.emissive)it.mesh.material.emissive.setHex(0x442200);
- $('projSel').innerHTML='已选零件 <b>'+it.pn+'</b> · '+faceName+' · 面约 '+(projFace.faceW*0.4).toFixed(1)+'×'+(projFace.faceH*0.4).toFixed(1)+'mm。'+(projArmed&&projImg?'已自动贴合面，拖贴纸微调，点「贴到这个零件」确认。':'从图库点选一张贴纸，或上传单张图。已贴锁定的不会消失。');
- if(projArmed&&projImg){projAutoFit();projUpdatePreview();
-  projStatus('贴纸已烘焙贴合 '+it.pn+' '+faceName+'，超出零件部分自动裁掉。拖动移动、滚轮大小、滑杆旋转。');}
- else if(projPreview){projPreview.parent&&projPreview.parent.remove(projPreview);projPreview.geometry.dispose();projPreview.material.dispose();projPreview=null;}
+ return faceName;
 }
 function projAutoFit(){
- // 点零件自动贴合面：贴纸比面大就缩到面内（不放大超过刀模真实尺寸），横竖对调更合就自动转90°
- if(!projFace||!projImg||!(projImg.mmW>0&&projImg.mmH>0))return;
- const fw=projFace.faceW*0.4,fh=projFace.faceH*0.4;
- const fit0=Math.min(fw/projImg.mmW,fh/projImg.mmH);
- const fit90=Math.min(fw/projImg.mmH,fh/projImg.mmW);
- if(fit90>fit0*1.15&&fit0<0.98){projAngle=90;projScale=Math.max(20,Math.min(100,Math.round(fit90*98)));}
- else projScale=Math.max(20,Math.min(100,Math.round(fit0*98)));
- const sc=$('projScale');if(sc){sc.value=projScale;$('projScaleVal').textContent=projScale+'%';}
+ // 贴纸完整不减少：按刀模真实尺寸 100% 贴，不自动缩小到面内、不自动旋转。
+ // 超出零件的部分由表面烘焙裁掉，零件表面有的地方图案完整显示。
+ projSyncControls();
 }
 function projCenter(){
  const c=projFace.center,u=projFace.u,v=projFace.v;
@@ -1112,6 +1209,7 @@ function projCenter(){
 }
 function projStickerSize(){
  if(!projFace)return[10,10];
+ if(projFace.sizeOverride)return[projFace.sizeOverride[0]*projScale/100,projFace.sizeOverride[1]*projScale/100];
  if(projFace.crossW)return[projFace.crossW,projFace.crossH];
  // 画布虽是方形/矩形，图案按刀模形状、其余透明；尺寸按刀模真实 mm 对位（1LDU=0.4mm），不拉满整面
  let W,H;
@@ -1137,23 +1235,72 @@ function projSurfacePatch(){
  const pos=part.pos,idx=part.idx;
  const P=i=>[pos[i*3],-pos[i*3+1],-pos[i*3+2]]; // mp → LDraw
  const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
- // 候选面缓存：朝向点击面、且不在零件背面深处（法向不随拖动/旋转变）
- if(!projFace._cand){
-  const cand=[];
+ const hw=W/2,hh=H/2;
+ // 异形/不规则面：从点击的三角面出发，沿共享边在零件表面连通展开。
+ // 旧做法按法向夹角+平面距离硬筛，曲面转过去/凹下去的部分被切掉，贴纸缺块。
+ // 现在只要表面连通、相邻面片转角不陡（不翻到背面），都纳入烘焙，
+ // 贴纸图案完整；只有超出零件轮廓（没有表面）的地方才被裁掉。
+ let candList=null;
+ const seed=projFace.seedTri;
+ if(seed!=null&&seed>=0&&seed<idx.length/3){
+  if(!part._triAdj){
+   const triCount=idx.length/3,tns=new Float32Array(triCount*3),tcs=new Float32Array(triCount*3);
+   const edgeMap=new Map(),adj=Array.from({length:triCount},()=>[]);
+   const qkey=q=>Math.round(q[0]*2)+','+Math.round(q[1]*2)+','+Math.round(q[2]*2);
+   for(let t=0;t<triCount;t++){
+    const a=P(idx[t*3]),b=P(idx[t*3+1]),d=P(idx[t*3+2]);
+    const e1=[b[0]-a[0],b[1]-a[1],b[2]-a[2]],e2=[d[0]-a[0],d[1]-a[1],d[2]-a[2]];
+    let tn=[e1[1]*e2[2]-e1[2]*e2[1],e1[2]*e2[0]-e1[0]*e2[2],e1[0]*e2[1]-e1[1]*e2[0]];
+    const l=Math.hypot(tn[0],tn[1],tn[2])||1;
+    tns.set([tn[0]/l,tn[1]/l,tn[2]/l],t*3);
+    tcs.set([(a[0]+b[0]+d[0])/3,(a[1]+b[1]+d[1])/3,(a[2]+b[2]+d[2])/3],t*3);
+    const vs=[a,b,d];
+    for(let k=0;k<3;k++){
+     const k1=qkey(vs[k]),k2=qkey(vs[(k+1)%3]);
+     const ek=k1<k2?k1+'|'+k2:k2+'|'+k1;
+     const lst=edgeMap.get(ek);
+     if(lst){lst.forEach(o=>{adj[t].push(o);adj[o].push(t);});lst.push(t);}
+     else edgeMap.set(ek,[t]);
+    }
+   }
+   part._triAdj=adj;part._triN=tns;part._triC=tcs;
+  }
+  const adj=part._triAdj,tns=part._triN,tcs=part._triC;
+  const seen=new Set([seed]),stack=[seed];candList=[];
+  while(stack.length){
+   const t=stack.pop();
+   candList.push({t,tn:[tns[t*3],tns[t*3+1],tns[t*3+2]]});
+   for(const nb of adj[t]){
+    if(seen.has(nb))continue;
+    const ntn=[tns[nb*3],tns[nb*3+1],tns[nb*3+2]];
+    // 相邻面片转角太陡 = 翻到侧壁/背面，不跟；曲面渐变转角小，完整跟上
+    if(ntn[0]*tns[t*3]+ntn[1]*tns[t*3+1]+ntn[2]*tns[t*3+2]<0.02)continue; // 顺零件形状：近90°转角也包过去
+    if(dot(ntn,n)<-0.05)continue;
+    const cent=[tcs[nb*3],tcs[nb*3+1],tcs[nb*3+2]];
+    const r=[cent[0]-c[0],cent[1]-c[1],cent[2]-c[2]];
+    if(Math.abs(dot(r,u))>hw+40||Math.abs(dot(r,v))>hh+40)continue;
+    const dist=dot([cent[0]-projFace.center[0],cent[1]-projFace.center[1],cent[2]-projFace.center[2]],n);
+    if(dist<-120||dist>40)continue;
+    seen.add(nb);stack.push(nb);
+   }
+  }
+ }
+ if(!candList){
+  // 无种子面（旧清单/跨件）：退回朝向筛选，范围放宽
+  candList=[];
   for(let t=0;t<idx.length/3;t++){
    const a=P(idx[t*3]),b=P(idx[t*3+1]),d=P(idx[t*3+2]);
    const e1=[b[0]-a[0],b[1]-a[1],b[2]-a[2]],e2=[d[0]-a[0],d[1]-a[1],d[2]-a[2]];
    let tn=[e1[1]*e2[2]-e1[2]*e2[1],e1[2]*e2[0]-e1[0]*e2[2],e1[0]*e2[1]-e1[1]*e2[0]];
    const l=Math.hypot(tn[0],tn[1],tn[2]);if(l<1e-9)continue;tn=tn.map(x=>x/l);
-   if(dot(tn,n)<0.35)continue;
+   if(dot(tn,n)<0.05)continue;
    const cent=[(a[0]+b[0]+d[0])/3,(a[1]+b[1]+d[1])/3,(a[2]+b[2]+d[2])/3];
    const dist=dot([cent[0]-projFace.center[0],cent[1]-projFace.center[1],cent[2]-projFace.center[2]],n);
-   if(dist<-24||dist>3)continue;
-   cand.push({t,tn});
+   if(dist<-120||dist>40)continue;
+   candList.push({t,tn});
   }
-  projFace._cand=cand;
  }
- const hw=W/2,hh=H/2,tris=[];
+ const tris=[];
  const clip=(poly,axis,lim,keepBelow)=>{
   const out=[];
   for(let i=0;i<poly.length;i++){
@@ -1169,7 +1316,7 @@ function projSurfacePatch(){
   }
   return out;
  };
- for(const{t,tn}of projFace._cand){
+ for(const{t,tn}of candList){
   let poly=[0,1,2].map(k=>{const q=P(idx[t*3+k]);
    const r=[q[0]-c[0],q[1]-c[1],q[2]-c[2]];
    return{p:q,du:dot(r,u),dv:dot(r,v)};});
@@ -1196,9 +1343,9 @@ function projSyncControls(){
 function projUpdatePreview(){
  projSyncControls();
  if(projPreview){projPreview.parent&&projPreview.parent.remove(projPreview);projPreview.geometry.dispose();projPreview.material.map&&projPreview.material.map.dispose();projPreview.material.dispose();projPreview=null;}
- if(!projSel||!projFace||!projImg)return;
+ if(!projSel||!projFace||!projImg){peSyncPreview();return;}
  const tris=projSurfacePatch();
- if(!tris){projStatus('这个面贴不上：贴纸范围里没有零件表面，换个面或挪动贴纸位置');return;}
+ if(!tris){projStatus('这个面贴不上：贴纸范围里没有零件表面，换个面或挪动贴纸位置');peSyncPreview();return;}
  const positions=new Float32Array(tris.length*9),uvs=new Float32Array(tris.length*6);
  tris.forEach((tri,ti)=>tri.forEach((q,k)=>{
   positions.set([q.p[0],-q.p[1],-q.p[2]],ti*9+k*3); // LDraw → mp
@@ -1212,6 +1359,7 @@ function projUpdatePreview(){
   new THREE.MeshBasicMaterial({map:tex,transparent:true,alphaTest:0.05,depthWrite:false,side:THREE.FrontSide,polygonOffset:true,polygonOffsetFactor:-4,polygonOffsetUnits:-4}));
  mesh.renderOrder=5;
  projSel.mesh.add(mesh);projPreview=mesh;
+ peSyncPreview();
 }
 function projTexDat(name){
  const it=projSel,face=projFace,[W,H]=projStickerSize(),{u,v}=projAxes(),n=face.n,c=projCenter();
@@ -1280,6 +1428,7 @@ function projEditItem(i){
  $('projApply').textContent='确认修改（重新锁定）';
  projUpdatePreview();renderProjList();
  projStatus('正在编辑第 '+(i+1)+' 张，点其他零件不会跳转丢失，确认后重新锁定');
+ peOpenEditor();
 }
 async function projApplySticker(){
  if(!projSel||!projFace){projStatus('先点选一个零件');return}
@@ -1310,6 +1459,7 @@ async function projApplySticker(){
  render();
  if(!editing&&img.libIndex!=null&&projLib[img.libIndex]){projLib[img.libIndex].used=(projLib[img.libIndex].used||0)+1;renderProjLib();}
  projStatus('已锁定贴到 '+sel.pn+' '+face.faceName+'，共 '+items.length+' 张。点其他零件不会消失；再贴从图库点选下一张，清单可逐张编辑。');
+ peClose(true);
 }
 
 function projCrossRects(){
@@ -1366,6 +1516,38 @@ function projCrossPreview(){
  mesh.position.copy(cLocal).addScaledVector(nM,0.25);
  anchor.it.mesh.add(mesh);projCrossPreviews.push(mesh);
 }
+async function projCrossFill(){
+ // 多零件填充：一张贴纸按完整尺寸，顺每个零件形状烘焙填充它对应的那部分。
+ // 每个零件生成一个贴纸零件（清单逐张可编辑/删），图案跨件连续，缝隙透出零件原色。
+ if(projCross.length<2){projStatus('跨件填充先点选至少2个零件');return}
+ if(!projImg){projStatus('先选一张贴纸图（图库点选或上传单张）');return}
+ const comb=projCrossCombined();if(!comb)return;
+ const img=projImg;
+ const W=img.mmW>0?img.mmW/0.4:comb.W,H=img.mmH>0?img.mmH/0.4:comb.H;
+ const parts=projCross.slice(),before=items.length;
+ for(const c of parts){
+  const it=c.it;
+  it.mesh.updateWorldMatrix(true,false);
+  const inv=(function(m){var inv=new THREE.Matrix4();return inv.invert?inv.copy(m).invert():inv.getInverse(m)})(it.mesh.matrixWorld);
+  const cLocal=new THREE.Vector3(...comb.center).applyMatrix4(inv);
+  const dirToLocal=dir=>{const d=v3(dir).applyMatrix3(new THREE.Matrix3().getNormalMatrix(inv)).normalize();
+   return[d.x,-d.y,-d.z];};
+  projSel=it;
+  projFace={center:[cLocal.x,-cLocal.y,-cLocal.z],n:c.face.n,
+   u:dirToLocal(comb.U),v:dirToLocal(comb.V),
+   faceW:W,faceH:H,faceName:c.face.faceName+'·跨件填充',seedTri:c.face.seedTri,
+   sizeOverride:[W,H],
+   world:{center:comb.center,u:comb.U,v:comb.V,n:comb.N}};
+  projImg=img;projScale=100;projRot=0;projAngle=0;projOff=[0,0];projEditing=-1;projArmed=true;
+  projUpdatePreview();
+  if(!projPreview){projStatus(it.pn+' 表面不在贴纸范围内，跳过填充');continue;}
+  await projApplySticker();
+ }
+ projCross=[];projCrossPreviews.forEach(m=>projDisposeMesh(m));projCrossPreviews=[];
+ projItems.forEach(x=>{if(x.mesh.material.emissive)x.mesh.material.emissive.setHex(0x000000)});
+ render();
+ projStatus('跨件填充完成：'+parts.length+' 个零件各填对应部分，新增 '+(items.length-before)+' 张，共 '+items.length+' 张。图案顺零件形状，缝隙透出。');
+}
 async function projCrossApply(){
  if(projCross.length<2){projStatus('跨件模式先点选至少2个零件');return}
  if(!projImg){projStatus('先上传贴纸图');return}
@@ -1399,10 +1581,11 @@ async function projCrossApply(){
 function renderProjLib(){
  const el=$('projLib');
  $('projLibClear').style.display=projLib.length?'':'none';
- if(!projLib.length){el.innerHTML='<p class="small libEmpty">图库还空：上传 AI 整版贴纸图，自动裁切后出现在这里</p>';return}
+ if(!projLib.length){el.innerHTML='<p class="small libEmpty">图库还空：上传 AI 整版贴纸图，自动裁切后出现在这里</p>';peRenderLib();return}
  el.innerHTML=projLib.map((it,i)=>'<div class="libItem'+(i===projLibSel?' on':'')+'" title="'+it.name+' · '+it.match+'" onclick="projLibPick('+i+')">'
   +'<button class="libDel" title="删掉这张" onclick="event.stopPropagation();projLibDel('+i+')">×</button><img src="'+it.url+'"><span>'+(i+1)+' · '+(it.mmW?it.mmW.toFixed(0)+'×'+it.mmH.toFixed(0)+'mm':it.w+'×'+it.h)
   +(it.used?' · <b>已贴×'+it.used+'</b>':'')+'</span></div>').join('');
+ peRenderLib();
 }
 async function projSheetImport(files){
  const usable=[...files].filter(f=>f.type.startsWith('image/')||isAiPdf(f));
@@ -1430,7 +1613,7 @@ async function projSheetImport(files){
 }
 function projLibPick(i){
  const it=projLib[i];if(!it)return;
- projLibSel=i;projLibArmed=true;projArmed=true;projRot=0;projAngle=0;projOff=[0,0];renderProjLib();
+ projLibSel=i;projLibArmed=true;projArmed=true;projRot=0;projAngle=0;projOff=[0,0];projScale=100;renderProjLib();
  const img=new Image();
  img.onload=async()=>{
   projImg={blob:it.blob,name:it.name,img,w:img.naturalWidth,h:img.naturalHeight,libIndex:i,mmW:it.mmW,mmH:it.mmH};
@@ -1439,6 +1622,7 @@ function projLibPick(i){
    projStatus('已选图库第 '+(i+1)+' 张。跨件模式：点选多个零件后点「跨件整张覆盖所选零件」');}
   else if(projSel&&projFace){projAutoFit();projUpdatePreview();projLibArmed=false;projStatus('已自动贴合面：拖贴纸微调位置，滚轮调大小，Alt+拖旋转，调好点「贴到这个零件」');}
   else projStatus('已选图库第 '+(i+1)+' 张（'+(it.mmW?it.mmW.toFixed(1)+'×'+it.mmH.toFixed(1)+'mm · ':'')+it.match.replace('自动匹配 ','')+'）。点左边要贴的零件，直接贴上。');
+  peSyncControls();peStatus('贴纸已贴合这个面，顺零件形状完整显示，拖动微调后确认返回模型');
  };
  img.src=it.url;
 }
@@ -1455,6 +1639,7 @@ $('projCrossClear').onclick=()=>{projCross=[];projCrossPreview();
  projItems.forEach(x=>{if(x.mesh.material.emissive)x.mesh.material.emissive.setHex(0x000000)});
  projStatus('跨件选择已清空');};
 $('projCrossApply').onclick=projCrossApply;
+$('projCrossFill').onclick=projCrossFill;
 $('tabProject').onclick=()=>setMode('project');
 $('projDrop').onclick=()=>$('projIoFile').click();
 $('projDrop').ondragover=e=>{e.preventDefault();$('projDrop').classList.add('over')};
@@ -1482,8 +1667,8 @@ async function transparentBgBlob(file){
   while(st.length){const cur=st.pop(),x=cur%W,y=(cur/W)|0;
    if(x>0)push(x-1,y);if(x<W-1)push(x+1,y);if(y>0)push(x,y-1);if(y<H-1)push(x,y+1);}
   let changed=0;for(let j=0;j<W*H;j++)if(bg[j]&&sp[j*4+3]>0){sp[j*4+3]=0;changed++;}
-  if(!changed)return file;
   cx.putImageData(im,0,0);
+  stripBlackWhiteRings(c); // 去黑白圈，只留图案透明
   return await new Promise(r=>c.toBlob(r,'image/png'));
  }catch(e){return file}
 }
@@ -1494,7 +1679,7 @@ $('projImgFile').onchange=async e=>{
  const url=URL.createObjectURL(f),img=new Image();
  img.onload=()=>{projImg={blob:f,name:f0.name.replace(/\.[^.]+$/,''),img,w:img.naturalWidth,h:img.naturalHeight};
   $('projImgThumb').src=url;$('projImgThumb').style.display='inline-block';
-  projOff=[0,0];projAngle=0;projArmed=true;projAutoFit();projUpdatePreview();projCrossPreview();
+  projOff=[0,0];projAngle=0;projScale=100;projArmed=true;projAutoFit();projUpdatePreview();projCrossPreview();peSyncControls();
   projStatus(projCrossMode&&projCross.length>=2?'贴纸图已载入，已整张覆盖预览，点「跨件整张覆盖所选零件」确认':projSel?('贴纸图已载入，已预览贴到 '+projSel.pn+' '+projFace.faceName+'，点「贴到这个零件」确认'):'贴纸图已载入，先点选零件');};
  img.src=url;
 };
@@ -1502,6 +1687,224 @@ $('projScale').oninput=e=>{projScale=+e.target.value;$('projScaleVal').textConte
 $('projRotate').onclick=()=>{projAngle+=90;projUpdatePreview()};
 $('projAngleRange').oninput=e=>{projRot=0;projAngle=+e.target.value;projUpdatePreview()};
 $('projApply').onclick=projApplySticker;
+/* ===== 零件单独界面：点模型零件跳转，大预览选透明贴纸贴对应面，确认回模型 ===== */
+let peRenderer=null,peScene=null,peCam=null,peGroup=null,peMesh=null,pePreview=null,peSnapshot=null;
+let peOrbit={az:0,pol:1,dist:300,tx:0,ty:0,tz:0},peRadius=100;
+function peStatus(t){const el=$('peStatus');if(el)el.textContent=t||'';}
+function peInit(){
+ if(peRenderer)return;
+ const canvas=$('peCanvas');
+ peRenderer=new THREE.WebGLRenderer({canvas,antialias:true});
+ peRenderer.setPixelRatio(Math.min(devicePixelRatio||1,2));
+ if(THREE.sRGBEncoding)peRenderer.outputEncoding=THREE.sRGBEncoding;
+ peCam=new THREE.PerspectiveCamera(38,1,0.5,30000);
+ peScene=new THREE.Scene();
+ peGroup=new THREE.Group();peScene.add(peGroup);
+ peScene.add(new THREE.AmbientLight(0xffffff,0.55));
+ const hemi=new THREE.HemisphereLight(0xffffff,0x999999,0.22);peScene.add(hemi);
+ const key=new THREE.DirectionalLight(0xffffff,0.50);key.position.set(300,500,400);peScene.add(key);
+ const fill=new THREE.DirectionalLight(0xececec,0.08);fill.position.set(-350,200,-300);peScene.add(fill);
+ const rim=new THREE.DirectionalLight(0xf2f2f2,0.10);rim.position.set(60,-100,-400);peScene.add(rim);
+ let drag=false,lx=0,ly=0,moved=0,stDrag=null;
+ const rayAt=(cx,cy)=>{const r=canvas.getBoundingClientRect();
+  const ray=new THREE.Raycaster();
+  ray.setFromCamera(new THREE.Vector2(((cx-r.left)/r.width)*2-1,-((cy-r.top)/r.height)*2+1),peCam);return ray;};
+ const hitSticker=(cx,cy)=>{if(!pePreview)return false;
+  return rayAt(cx,cy).intersectObject(pePreview).length>0;};
+ const axesMp=()=>{const f=projFace;
+  return{u:[f.u[0],-f.u[1],-f.u[2]],v:[f.v[0],-f.v[1],-f.v[2]],n:[f.n[0],-f.n[1],-f.n[2]]};};
+ const planePoint=(cx,cy)=>{if(!projFace)return null;
+  const ray=rayAt(cx,cy).ray,{u,v,n}=axesMp();
+  const cL=projCenter(),c=new THREE.Vector3(cL[0],-cL[1],-cL[2]),nv=v3(n);
+  const denom=ray.direction.dot(nv);if(Math.abs(denom)<1e-6)return null;
+  const t=c.clone().sub(ray.origin).dot(nv)/denom;if(t<0)return null;
+  return ray.origin.clone().addScaledVector(ray.direction,t);};
+ canvas.addEventListener('pointerdown',e=>{drag=true;moved=0;lx=e.clientX;ly=e.clientY;
+  try{canvas.setPointerCapture(e.pointerId)}catch(err){}
+  stDrag=null;
+  if(hitSticker(e.clientX,e.clientY)){
+   const pt=planePoint(e.clientX,e.clientY);
+   if(pt){const{u,v}=axesMp(),cL=projCenter();
+    stDrag={mode:e.altKey?'rotate':'move',start:pt,off:projOff.slice(),angle:projAngle,
+     center:new THREE.Vector3(cL[0],-cL[1],-cL[2]),u:v3(u),v:v3(v)};}}});
+ canvas.addEventListener('pointermove',e=>{if(!drag)return;
+  const dx=e.clientX-lx,dy=e.clientY-ly;moved+=Math.abs(dx)+Math.abs(dy);
+  if(stDrag&&moved>2){
+   const pt=planePoint(e.clientX,e.clientY);
+   if(pt){
+    if(stDrag.mode==='move'){
+     const d=pt.clone().sub(stDrag.start);
+     const[sw,sh]=projStickerSize(),lx2=projFace.faceW/2+sw/2,ly2=projFace.faceH/2+sh/2;
+     projOff=[Math.max(-lx2,Math.min(lx2,stDrag.off[0]+d.dot(stDrag.u))),
+              Math.max(-ly2,Math.min(ly2,stDrag.off[1]+d.dot(stDrag.v)))];
+    }else{
+     const a0=Math.atan2(stDrag.start.clone().sub(stDrag.center).dot(stDrag.v),stDrag.start.clone().sub(stDrag.center).dot(stDrag.u));
+     const a1=Math.atan2(pt.clone().sub(stDrag.center).dot(stDrag.v),pt.clone().sub(stDrag.center).dot(stDrag.u));
+     projAngle=stDrag.angle+(a1-a0)*180/Math.PI;
+    }
+    projUpdatePreview();peSyncControls(true);}
+  }else if(moved>4){peOrbit.az-=dx*0.009;peOrbit.pol=Math.max(0.12,Math.min(2.6,peOrbit.pol-dy*0.009));peUpdateCam();}
+  lx=e.clientX;ly=e.clientY;});
+ canvas.addEventListener('pointerup',e=>{const wasSticker=!!stDrag;drag=false;stDrag=null;
+  if(moved<=4&&!wasSticker&&peMesh){
+   // 点零件其他面：换到那个面贴（贴纸保持完整尺寸）
+   const hits=rayAt(e.clientX,e.clientY).intersectObject(peMesh);
+   if(hits.length&&hits[0].faceIndex!=null&&hits[0].faceIndex!==projFace.seedTri){
+    const ln=hits[0].face?hits[0].face.normal.clone().normalize():new THREE.Vector3(0,1,0);
+    projComputeFace(projSel,hits[0].point.clone(),ln,hits[0].faceIndex);
+    projOff=[0,0];projAngle=0;projRot=0;
+    if(projImg){projArmed=true;projUpdatePreview();}
+    peSyncControls();
+    peStatus('已换到 '+projFace.faceName+'，选贴纸或拖动微调，贴好确认返回模型');
+   }
+  }else if(wasSticker&&moved>4)peStatus('位置已微调，点「贴好，返回模型」确认');});
+ canvas.addEventListener('wheel',e=>{e.preventDefault();
+  if(hitSticker(e.clientX,e.clientY)){
+   projScale=Math.max(20,Math.min(250,Math.round(projScale*(e.deltaY<0?1.06:0.94))));
+   projUpdatePreview();peSyncControls(true);
+  }else{peOrbit.dist=Math.max(peRadius*0.8,Math.min(peRadius*8,peOrbit.dist*(1+e.deltaY*0.0012)));peUpdateCam();}},{passive:false});
+ window.addEventListener('resize',peResize);
+ (function loop(){requestAnimationFrame(loop);if(peOpen&&peRenderer)peRenderer.render(peScene,peCam);})();
+}
+function peResize(){if(!peRenderer||!peOpen)return;const c=$('peCanvas'),w=c.clientWidth,h=c.clientHeight;
+ if(!w||!h)return;peRenderer.setSize(w,h,false);peCam.aspect=w/h;peCam.updateProjectionMatrix();peUpdateCam();}
+function peUpdateCam(){if(!peCam)return;const o=peOrbit,sp=Math.sin(o.pol);
+ peCam.position.set(o.tx+o.dist*sp*Math.sin(o.az),o.ty+o.dist*Math.cos(o.pol),o.tz+o.dist*sp*Math.cos(o.az));
+ peCam.lookAt(o.tx,o.ty,o.tz);}
+function peDisposeClone(m){if(!m)return;m.parent&&m.parent.remove(m);
+ if(m.geometry&&m.userData.ownGeo)m.geometry.dispose();
+ if(m.material)m.material.dispose();}
+function peSyncPreview(){
+ if(!peOpen||!peMesh)return;
+ peDisposeClone(pePreview);pePreview=null;
+ if(!projPreview)return;
+ const mesh=new THREE.Mesh(projPreview.geometry.clone(),projPreview.material.clone());
+ mesh.userData.ownGeo=true;mesh.renderOrder=5;
+ peMesh.add(mesh);pePreview=mesh;
+}
+function peRenderLib(){
+ const el=$('peLib');if(!el)return;
+ if(!projLib.length){el.innerHTML='<p class="small libEmpty">图库还空：上传 AI 整版贴纸，裁切后在这里选一张</p>';return;}
+ el.innerHTML=projLib.map((it,i)=>'<div class="libItem'+(i===projLibSel?' on':'')+'" title="'+it.name+'" onclick="projLibPick('+i+')">'
+  +'<img src="'+it.url+'"><span>'+(i+1)+' · '+(it.mmW?it.mmW.toFixed(0)+'×'+it.mmH.toFixed(0)+'mm':it.w+'×'+it.h)
+  +(it.used?' · <b>已贴×'+it.used+'</b>':'')+'</span></div>').join('');
+}
+function peSyncControls(light){
+ if(!peOpen)return;
+ if(projSel)$('peTitle').textContent='零件 '+projSel.pn;
+ if(projFace)$('peFaceInfo').textContent=projFace.faceName+' · 面约 '+(projFace.faceW*0.4).toFixed(1)+'×'+(projFace.faceH*0.4).toFixed(1)+'mm'
+  +(projImg&&projImg.mmW?' · 贴纸 '+projImg.mmW.toFixed(1)+'×'+projImg.mmH.toFixed(1)+'mm（刀模尺寸）':'');
+ $('peScale').value=projScale;$('peScaleVal').textContent=projScale+'%';
+ const total=((projRot*90+projAngle+180)%360+360)%360-180;
+ $('peAngle').value=Math.round(total);$('peAngleVal').textContent=Math.round(total)+'°';
+ const th=$('peThumb');
+ if(projImg&&$('projImgThumb').src){th.src=$('projImgThumb').src;th.style.display='block';}
+ else th.style.display='none';
+ const label=projEditing>=0?'确认修改，返回模型':'贴好，返回模型';
+ $('peConfirm').textContent=label;$('peConfirmTop').textContent=label;
+ if(!light)peRenderLib();
+}
+function peOpenEditor(){
+ if(projCrossMode||!projSel||!projFace)return;
+ peInit();
+ peSnapshot={scale:projScale,angle:projAngle,rot:projRot,off:projOff.slice(),
+  img:projImg,armed:projArmed,editing:projEditing,libSel:projLibSel,
+  face:JSON.parse(JSON.stringify(projFace))};
+ // 清掉上一个零件的克隆（几何与模型共用，不释放）
+ while(peGroup.children.length){const ch=peGroup.children[0];peGroup.remove(ch);
+  ch.traverse(o=>{if(o.material)o.material.dispose();if(o.userData.ownGeo&&o.geometry)o.geometry.dispose();});}
+ pePreview=null;
+ peScene.background=new THREE.Color(document.body.dataset.stageBg==='dark'?0x3a3d42:0xffffff);
+ const mat=projSel.mesh.material.clone();
+ if(mat.emissive)mat.emissive.setHex(0x000000);
+ peMesh=new THREE.Mesh(projSel.mesh.geometry,mat);
+ peGroup.add(peMesh);
+ if(projSel.edge){
+  const em=projSel.edge.material.clone();
+  peMesh.add(new THREE.LineSegments(projSel.edge.geometry,em));
+ }
+ const part=projSel.part;
+ if(part.print&&part.print.idx&&part.print.idx.length){
+  const pg=new THREE.BufferGeometry();
+  pg.addAttribute('position',new THREE.BufferAttribute(new Float32Array(part.print.pos),3));
+  pg.addAttribute('normal',new THREE.BufferAttribute(new Float32Array(part.print.nrm),3));
+  pg.addAttribute('color',new THREE.BufferAttribute(new Float32Array(part.print.col),3));
+  pg.setIndex(new THREE.BufferAttribute(new Uint32Array(part.print.idx),1));
+  const pm=new THREE.Mesh(pg,new THREE.MeshStandardMaterial({vertexColors:true,roughness:0.2,metalness:0,side:THREE.DoubleSide}));
+  pm.userData.ownGeo=true;peMesh.add(pm);
+ }
+ // 这个零件上已锁定的贴纸也显示
+ items.forEach(it=>{
+  if(it._lockedMesh&&it._lockedMesh.parent===projSel.mesh){
+   const lm=new THREE.Mesh(it._lockedMesh.geometry.clone(),it._lockedMesh.material.clone());
+   lm.userData.ownGeo=true;lm.renderOrder=5;peMesh.add(lm);
+  }});
+ const geo=projSel.mesh.geometry;
+ if(!geo.boundingBox)geo.computeBoundingBox();
+ const bb=geo.boundingBox,center=bb.getCenter(new THREE.Vector3()),size=bb.getSize(new THREE.Vector3());
+ peRadius=Math.max(10,0.5*Math.hypot(size.x,size.y,size.z));
+ const n=projFace.n,nMp=[n[0],-n[1],-n[2]];
+ let pol=Math.acos(Math.max(-1,Math.min(1,nMp[1])));
+ pol=Math.max(0.45,Math.min(2.4,pol));
+ peOrbit={az:Math.atan2(nMp[0],nMp[2]),pol,dist:peRadius*3.4,tx:center.x,ty:center.y,tz:center.z};
+ peOpen=true;
+ $('partEditor').classList.add('open');
+ peStatus(projImg?'贴纸已贴合这个面：拖动微调，贴好确认返回模型':'在右边图库选一张透明贴纸，贴到这个面');
+ peSyncControls();peSyncPreview();
+ requestAnimationFrame(peResize);
+}
+function peClose(confirmed){
+ if(!peOpen)return;
+ peOpen=false;
+ $('partEditor').classList.remove('open');
+ peDisposeClone(pePreview);pePreview=null;
+ if(typeof projResize==='function')setTimeout(projResize,30);
+}
+function peCancel(){
+ if(!peOpen)return;
+ const snap=peSnapshot;
+ if(snap){
+  projScale=snap.scale;projAngle=snap.angle;projRot=snap.rot;projOff=snap.off.slice();
+  projImg=snap.img;projLibSel=snap.libSel;projFace=JSON.parse(JSON.stringify(snap.face));
+  if(snap.editing>=0){
+   // 编辑中取消：恢复原样并重新锁定，不丢已贴的
+   projEditing=snap.editing;projArmed=true;
+   projUpdatePreview();
+   projApplySticker(); // 内部会 peClose
+   projStatus('已取消修改，原贴纸保持锁定');
+   return;
+  }
+  projArmed=snap.armed;
+  if(projPreview){projDisposeMesh(projPreview);projPreview=null;}
+  renderProjLib();
+ }
+ peClose(false);
+ projStatus('已返回模型，未贴这张');
+}
+$('peBack').onclick=peCancel;
+$('peCancel').onclick=peCancel;
+const peDoConfirm=()=>{
+ if(!projImg){peStatus('先在右边选一张透明贴纸，再确认');return;}
+ projArmed=true;
+ if(!projPreview)projUpdatePreview();
+ projApplySticker();
+};
+$('peConfirm').onclick=peDoConfirm;
+$('peConfirmTop').onclick=peDoConfirm;
+$('peSheetBtn').onclick=()=>$('projSheetFile').click();
+$('peCrossBtn').onclick=()=>{
+ // 回模型开跨件模式多选零件，再点「跨件填充所选零件」
+ const keepImg=projImg;
+ peCancel();
+ if(keepImg){projImg=keepImg;projArmed=true;}
+ if(!projCrossMode)$('projCrossToggle').click();
+ projStatus('跨件填充：依次点击要填充的多个零件（再点一次取消），选好贴纸后点「跨件填充所选零件（顺形烘焙）」');
+};
+$('peImgBtn').onclick=()=>$('projImgFile').click();
+$('peScale').oninput=e=>{projScale=+e.target.value;$('peScaleVal').textContent=projScale+'%';projUpdatePreview();};
+$('peAngle').oninput=e=>{projRot=0;projAngle=+e.target.value;$('peAngleVal').textContent=projAngle+'°';projUpdatePreview();};
+$('peRotate').onclick=()=>{projAngle+=90;projUpdatePreview();peSyncControls(true);};
+document.addEventListener('keydown',e=>{if(peOpen&&e.key==='Escape')peCancel();});
 /* ===== 保存为 IO：原 IO 文件原样保留，贴纸零件替换原零件那一个摆放 =====
    原理：.io 就是 zip（model.ldr/modelv2.ldr/model2.ldr + CustomParts/ + thumbnail）。
    把贴纸零件三件套放进 CustomParts，再把三个 model 文件里被贴零件的那一条
