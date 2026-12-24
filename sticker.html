@@ -389,8 +389,8 @@ async function renderPdfPage(doc,page,scale,visibleIds){
  const vp=page.getViewport({scale});
  const c=document.createElement("canvas");c.width=Math.round(vp.width);c.height=Math.round(vp.height);
  const cx=c.getContext("2d",{willReadFrequently:true});
- // 不填白底：AI 里透明的地方渲染出来还是透明，不能变白色
- await page.render({canvasContext:cx,viewport:vp,optionalContentConfigPromise:Promise.resolve(cfg)}).promise;
+ // 透明背景渲染：pdf.js 默认填白底，必须显式传透明，否则透明处全变白色
+ await page.render({canvasContext:cx,viewport:vp,background:'rgba(0,0,0,0)',optionalContentConfigPromise:Promise.resolve(cfg)}).promise;
  return c;
 }
 async function findDieLayer(doc,page){
@@ -399,17 +399,31 @@ async function findDieLayer(doc,page){
  const ids=order.filter(id=>groups[id]);
  if(ids.length<2)return null;
  const named=ids.find(id=>/刀模|模切|die|cut/i.test(groups[id].name||""));
- if(named)return {id:named,name:groups[named].name,ids};
- // 没改名：逐层小图渲染，红色刀模线最多的那层就是刀模层（第一个图层通常就是它）
- let best=null,bestRed=0;
+ // 逐层小图渲染：红刀模线最多的层=刀模层；整层一种纯色铺满的层=透明底表示层（橙/灰），
+ // 跟 Illustrator 手工一样隐藏它，底色直接不渲染，而不是渲染完再用颜色淹水删（会吃掉白/灰图案）
+ let best=null,bestRed=0;const hide=new Set();
  for(const id of ids){
   const c=await renderPdfPage(doc,page,0.5,new Set([id]));
-  const p=c.getContext("2d").getImageData(0,0,c.width,c.height).data;
-  let red=0;
-  for(let i=0;i<p.length;i+=4)if(p[i]>170&&p[i+1]<70&&p[i+2]<80&&(p[i]-p[i+1])>140)red++;
+  const px=c.getContext("2d").getImageData(0,0,c.width,c.height).data;
+  let red=0,opaque=0;const cnt={};
+  for(let i=0;i<px.length;i+=16){
+   if(px[i+3]<10)continue;opaque++;
+   if(px[i]>170&&px[i+1]<70&&px[i+2]<80&&(px[i]-px[i+1])>140)red++;
+   const k=px[i]+','+px[i+1]+','+px[i+2];cnt[k]=(cnt[k]||0)+1;
+  }
   if(red>bestRed){bestRed=red;best=id}
+  const top=Object.entries(cnt).sort((a,b)=>b[1]-a[1])[0];
+  if(top&&opaque>0&&top[1]/opaque>0.85&&opaque>(c.width*c.height/4)*0.5){
+   const[r,g,b]=top[0].split(',').map(Number);
+   const isOrange=r>235&&g>95&&g<170&&b<90;
+   const isGrey=Math.max(r,g,b)-Math.min(r,g,b)<16&&r>60&&r<170;
+   if(isOrange||isGrey)hide.add(id);
+  }
  }
- return bestRed>200?{id:best,name:groups[best].name,ids}:null;
+ const dieId=named||(bestRed>200?best:null);
+ if(dieId)hide.delete(dieId);
+ if(!dieId&&!hide.size)return null;
+ return {id:dieId,name:dieId?groups[dieId].name:"",ids,hide};
 }
 // 返回 [{src:图案canvas(已隐藏刀模层), die:刀模层canvas|null, mmW, mmH, label, dieName}]
 // 渲染倍率固定 300dpi（300/72），画布像素与真实尺寸一一对应
@@ -430,8 +444,8 @@ async function aiPdfToSheets(file){
   const dieLayer=await findDieLayer(doc,page);
   let src,die=null;
   if(dieLayer){
-   src=await renderPdfPage(doc,page,scale,new Set(dieLayer.ids.filter(id=>id!==dieLayer.id)));
-   die=await renderPdfPage(doc,page,scale,new Set([dieLayer.id]));
+   src=await renderPdfPage(doc,page,scale,new Set(dieLayer.ids.filter(id=>id!==dieLayer.id&&!dieLayer.hide.has(id))));
+   die=dieLayer.id?await renderPdfPage(doc,page,scale,new Set([dieLayer.id])):null;
   }else{
    src=await renderPdfPage(doc,page,scale,null);
   }
@@ -519,7 +533,7 @@ function stripBlackWhiteRings(cc){
 }
 // 画布定版：尺寸严格 = 刀模 mm × 300dpi，导出 PNG（去黑白圈，只留图案透明）
 async function finalizeCropCanvas(cc,mmW,mmH){
- stripBlackWhiteRings(cc);
+ // 不再去黑白圈：黑框/编号在刀模框外已被蒙版排除，框内黑白灰都是图案本身，不能删
  if(mmW>0&&mmH>0){
   const tw=Math.max(1,Math.round(mmW/25.4*STICKER_DPI)),th=Math.max(1,Math.round(mmH/25.4*STICKER_DPI));
   if(tw!==cc.width||th!==cc.height){
@@ -586,7 +600,7 @@ function dilateMask(mask,w,h,iters){
  }
  return cur;
 }
-async function cropByRedFrames(ctx,W,H,sheetMm,dieCtx){
+async function cropByRedFrames(ctx,W,H,sheetMm,dieCtx,ai){
  const p=(dieCtx||ctx).getImageData(0,0,W,H).data;
  const boxes=redFrameBoxes(p,W,H);
  if(boxes.length<2)return null;
@@ -639,18 +653,19 @@ async function cropByRedFrames(ctx,W,H,sheetMm,dieCtx){
    return sp[j*4+3]<10||(r>242&&g>242&&bl>242)||(orangeBg&&r>235&&g>95&&g<160&&bl<85)
     ||(Math.max(r,g,bl)-Math.min(r,g,bl)<14&&v>82&&v<110);};
   const bgFlood=new Uint8Array(w*h),bstack=[];
+  // AI 文件已透明渲染+隐藏底色层，框内只剩图案，禁止颜色淹水（会吃白墨/灰图案）；图片整版才淹底色
   const bpush=(x,y)=>{const j=y*w+x;if(!bgFlood[j]&&!exterior[j]&&!frame[j]&&bgLike(j)){bgFlood[j]=1;bstack.push(j);}};
-  for(let y=0;y<h;y++)for(let x=0;x<w;x++)
+  if(!ai)for(let y=0;y<h;y++)for(let x=0;x<w;x++)
    if(!exterior[y*w+x]&&!frame[y*w+x]&&(x===0||y===0||x===w-1||y===h-1||exterior[y*w+x-1]||exterior[y*w+x+1]||exterior[(y-1)*w+x]||exterior[(y+1)*w+x]))bpush(x,y);
   while(bstack.length){const cur=bstack.pop(),x=cur%w,y=(cur/w)|0;
    if(x>0)bpush(x-1,y);if(x<w-1)bpush(x+1,y);if(y>0)bpush(x,y-1);if(y<h-1)bpush(x,y+1);}
   for(let j=0;j<w*h;j++){
    const r=sp[j*4],g=sp[j*4+1],bl=sp[j*4+2];
-   const isOrange=orangeBg&&r>235&&g>95&&g<160&&bl<85;
+   const isOrange=!ai&&orangeBg&&r>235&&g>95&&g<160&&bl<85;
    const isFringe=fringe[j]&&r>150&&g<120&&(r-g)>80;
    if(exterior[j]||frame[j]||isOrange||isFringe||bgFlood[j])sp[j*4+3]=0;
   }
-  {const gone=new Uint8Array(w*h);
+  if(!ai){const gone=new Uint8Array(w*h);
    for(let j=0;j<w*h;j++)gone[j]=sp[j*4+3]===0?1:0;
    const near=dilateMask(gone,w,h,1);
    for(let j=0;j<w*h;j++){
@@ -672,14 +687,14 @@ async function cropByRedFrames(ctx,W,H,sheetMm,dieCtx){
  }
  return crops.length>=2?crops:null;
 }
-async function cropSheetCrops(file,sheetMm,dieCanvas){
+async function cropSheetCrops(file,sheetMm,dieCanvas,ai){
  const img=await createImageBitmap(file);
  const c=document.createElement('canvas');c.width=img.width;c.height=img.height;
  const ctx=c.getContext('2d',{willReadFrequently:true});ctx.drawImage(img,0,0);
  let dieCtx=null;
  if(dieCanvas){const dc=document.createElement('canvas');dc.width=c.width;dc.height=c.height;
   dieCtx=dc.getContext('2d',{willReadFrequently:true});dieCtx.drawImage(dieCanvas,0,0,c.width,c.height);}
- const byFrame=await cropByRedFrames(ctx,c.width,c.height,sheetMm,dieCtx);
+ const byFrame=await cropByRedFrames(ctx,c.width,c.height,sheetMm,dieCtx,ai);
  if(byFrame)return byFrame;
  return cropSheetCropsLegacy(file,sheetMm);
 }
@@ -786,7 +801,7 @@ async function cropSheet(file){
    $("status").textContent="AI 文件真实尺寸 "+mmW.toFixed(1)+"×"+mmH.toFixed(1)+"mm，已自动填入，正在裁切…";});
  let total=0;
  for(const so of sources){
-  const crops=await cropSheetCrops(so.src,so.mm,so.die);
+  const crops=await cropSheetCrops(so.src,so.mm,so.die,so.ai);
   crops.forEach((cr,i)=>items.push({blob:cr.blob,name:"sheet"+so.label+"-"+String(i+1).padStart(2,"0"),base:cr.base,match:cr.match}));
   total+=crops.length;
  }
@@ -1607,7 +1622,7 @@ async function projSheetImport(files){
      projStatus(aiInfo+'正在按刀模裁切…');});
    const base=f.name.replace(/\.[^.]+$/,'');
    for(const so of sources){
-    const crops=await cropSheetCrops(so.src,so.mm,so.die);
+    const crops=await cropSheetCrops(so.src,so.mm,so.die,so.ai);
     crops.forEach((cr,i)=>{projLib.push({...cr,name:base+so.label+'-'+String(i+1).padStart(2,'0'),url:URL.createObjectURL(cr.blob),used:0});added++;});
    }
   }catch(e){projStatus('读取失败 '+f.name+'：'+(e.message||e));}
@@ -1665,6 +1680,8 @@ async function transparentBgBlob(file){
   const c=document.createElement('canvas');c.width=bmp.width;c.height=bmp.height;
   const cx=c.getContext('2d',{willReadFrequently:true});cx.drawImage(bmp,0,0);
   const W=c.width,H=c.height,im=cx.getImageData(0,0,W,H),sp=im.data;
+  let hasAlpha=false;for(let i=3;i<sp.length;i+=4)if(sp[i]<250){hasAlpha=true;break}
+  if(hasAlpha)return file; // 本身已透明（如自己导出的GT图），原样用，不删图案
   const like=j=>{const r=sp[j*4],g=sp[j*4+1],bl=sp[j*4+2],v=(r+g+bl)/3;
    return sp[j*4+3]<10||(r>242&&g>242&&bl>242)
     ||(r>235&&g>95&&g<160&&bl<85)
@@ -1677,7 +1694,6 @@ async function transparentBgBlob(file){
    if(x>0)push(x-1,y);if(x<W-1)push(x+1,y);if(y>0)push(x,y-1);if(y<H-1)push(x,y+1);}
   let changed=0;for(let j=0;j<W*H;j++)if(bg[j]&&sp[j*4+3]>0){sp[j*4+3]=0;changed++;}
   cx.putImageData(im,0,0);
-  stripBlackWhiteRings(c); // 去黑白圈，只留图案透明
   return await new Promise(r=>c.toBlob(r,'image/png'));
  }catch(e){return file}
 }
