@@ -402,7 +402,7 @@ function setupLinkage(){
 /* ---- KY7213 绿牛联动（按 IO 真实结构）----
    后驱：L电机99499 → 传动轴24316 → 20齿32269 → 差速器62821b/6589 → 半轴4519/18948/3705 → 后轮，轮速=电机轴×0.71，前轮自由滚动同速。
    转向：舵机99498 → 12齿32270 → 齿条87761左右移 → 前轮偏转，方向盘2819视觉同步。
-   车门：左右门组（实例679-697 / 742-760）兰博剪刀门，绕顶部铰链（y≈425）向上掀开。
+   车门：左右门组（实例679-697 / 742-760）兰博剪刀门，绕车门前下部铰链销（y=403,z=968，6536销）横轴向上掀开，门后部画弧升到车顶上方。
    坐标：X车宽 / Y高 / Z车长，后轮z=570，前轮z=1050，轮心y=363。 */
 var car={drive:false,steer:false,door:false,angle:0,phase:0,steerVal:0,doorT:0,doorTarget:0,items:[],ready:false,freeze:false};
 function setupCar(){
@@ -460,10 +460,8 @@ function applyCar(){
       M.makeTranslation(377,403,0).multiply(T.makeRotationZ(pinion*1.4)).multiply(T.makeTranslation(-377,-403,0)).multiply(it.origM);
     }else if(c.type==='steerArm'){ // 转向拉杆只随齿条横移，不旋转（旋转会把底盘横梁甩歪）
       M.makeTranslation(rackX*0.55,0,0).multiply(it.origM);
-    }else if(c.type==='doorR'){ // 兰博剪刀门：绕顶部铰链向上掀开
-      M.makeTranslation(457,425,0).multiply(T.makeRotationZ(doorA)).multiply(T.makeTranslation(-457,-425,0)).multiply(it.origM);
-    }else if(c.type==='doorL'){
-      M.makeTranslation(137,425,0).multiply(T.makeRotationZ(-doorA)).multiply(T.makeTranslation(-137,-425,0)).multiply(it.origM);
+    }else if(c.type==='doorR'||c.type==='doorL'){ // 兰博剪刀门：绕车门前下部铰链销横轴（y=403,z=968）向上掀开，两门同向
+      M.makeTranslation(0,403,968).multiply(T.makeRotationX(doorA)).multiply(T.makeTranslation(0,-403,-968)).multiply(it.origM);
     }else return;
     it.mesh.matrix.copy(M);it.mesh.matrixWorldNeedsUpdate=true;
     if(it.edge){it.edge.matrix.copy(M);it.edge.matrixWorldNeedsUpdate=true;}
