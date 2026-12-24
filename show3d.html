@@ -526,8 +526,8 @@ function init(scene,product){
   var geoCache={},matCache={},edgeCache={},printCache={};var printMat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:0.2,metalness:0,side:THREE.DoubleSide});
   // 5 款统一默认描边：浅色零件深色描边，黑色/深色零件白色描边
   // （厨房以浅色为主所以黑描边明显；丰田/兰博/机械狗黑零件多，黑描边画在黑零件上看不见）。
-  var edgeMat=new THREE.LineBasicMaterial({color:0x1a1a1a,transparent:true,opacity:0});
-  var edgeMatWhite=new THREE.LineBasicMaterial({color:0xffffff,transparent:true,opacity:0.85});
+  var edgeMat=new THREE.LineBasicMaterial({color:0x1a1a1a,transparent:true,opacity:0.38});
+  var edgeMatWhite=new THREE.LineBasicMaterial({color:0xffffff,transparent:true,opacity:0.55});
   function edgeMatFor(hex){
     var h=String(hex||'').replace('#','');
     if(h.length!==6)return edgeMat;
