@@ -30,14 +30,14 @@ window.__mpPromise=(function(){
     return fetch(url).then(function(res){
       if(!res.ok)throw new Error('HTTP '+res.status);
       return stream(res).then(function(buf){
-        if(window.caches){caches.open('show3d-v3').then(function(c){
+        if(window.caches){caches.open('show3d-v4').then(function(c){
           c.put(url,new Response(buf.slice(0),{headers:{'Content-Type':'application/gzip'}}));
         }).catch(function(){});}
         return buf;});
     });
   }
   if(window.caches){
-    return caches.open('show3d-v3').then(function(c){return c.match(url);})
+    return caches.open('show3d-v4').then(function(c){return c.match(url);})
       .then(function(hit){
         if(hit){window.__mpState.fromCache=true;window.__mpState.stage='读取本地缓存';
           return hit.arrayBuffer().then(function(b){
