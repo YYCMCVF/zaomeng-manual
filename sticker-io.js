@@ -619,7 +619,7 @@ function expandPlacements(sections) {
       const child = tk.slice(14).join(' ').trim();
       const childKey = child.toLowerCase();
       if (isSubmodel(childKey)) {
-        expand(childKey, mulMat(M, C), depth + 1, color);
+        expand(childKey, mulMat(M, C), depth + 1, (rawColor===0||rawColor===16)?colorIn:color); // 子模型引用色0/16不覆盖零件自身颜色
       } else {
         placements.push({ pn: child, color: color, m: mulMat(M, C) });
       }
