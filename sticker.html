@@ -3,7 +3,7 @@
 <title>积木贴纸批量工具 · 造梦</title>
 <style>
 *{box-sizing:border-box}body{font-family:system-ui,"Microsoft YaHei",sans-serif;background:#0f1115;color:#eee;margin:0;padding:20px}
-.wrap{max-width:980px;margin:auto}h1{font-size:24px;margin:6px 0}p{color:#aab;line-height:1.6}
+.wrap{max-width:1400px;margin:auto}h1{font-size:24px;margin:6px 0}p{color:#aab;line-height:1.6}
 .card{background:#1a1e26;border:1px solid #2b3140;border-radius:14px;padding:16px;margin:14px 0}
 .tabs button,.btn{background:#262c38;color:#eee;border:1px solid #3a4256;border-radius:10px;padding:10px 16px;font-size:15px;cursor:pointer;margin:4px}
 .tabs button.on,.btn.primary{background:#ff7a1a;border-color:#ff7a1a;color:#fff;font-weight:700}
@@ -14,7 +14,7 @@ select,input{background:#11141a;color:#eee;border:1px solid #3a4256;border-radiu
 .item{background:#11141a;border:1px solid #2b3140;border-radius:10px;padding:8px;text-align:center}
 .item img{max-width:100%;height:90px;object-fit:contain;background:repeating-conic-gradient(#333 0 25%,#222 0 50%) 0 0/16px 16px;border-radius:6px}
 .item input{width:100%;margin:6px 0 4px;font-size:13px;padding:6px}.item select{width:100%;font-size:13px;padding:6px}
-.small{font-size:13px;color:#99a}#projDrop{border:2px dashed #556;padding:22px;text-align:center;border-radius:12px;color:#cdd;cursor:pointer}#projDrop.over{border-color:#ff7a1a;background:#241a12}#projCanvas{width:100%;height:520px;display:block;background:#fff;border-radius:12px;touch-action:none}.match{font-size:12px;color:#ffb26b;margin-top:4px}.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.small{font-size:13px;color:#99a}#projDrop{border:2px dashed #556;padding:22px;text-align:center;border-radius:12px;color:#cdd;cursor:pointer}#projDrop.over{border-color:#ff7a1a;background:#241a12}#projCanvas{width:100%;height:72vh;min-height:520px;display:block;background:#fff;border-radius:12px;touch-action:none}.match{font-size:12px;color:#ffb26b;margin-top:4px}.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.projLayout{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:14px;align-items:start}.projSide{background:#11141a;border:1px solid #2b3140;border-radius:12px;padding:14px}.projSide .row{flex-direction:column;align-items:stretch}.projSide .btn{width:100%}@media(max-width:900px){.projLayout{grid-template-columns:1fr}}
 </style></head><body><div class="wrap">
 <h1>积木贴纸批量工具</h1>
 <p>贴纸图 → Studio 2.0 带贴纸零件（三件套：parts + connectivity 磁力 + collider 碰撞）。下载 zip 后解压，把三个文件夹合并复制到 <b>C:\Users\Administrator\AppData\Local\Stud.io\CustomParts\</b>，重启 Studio，在 Custom Parts 里找。</p>
@@ -43,8 +43,8 @@ select,input{background:#11141a;color:#eee;border:1px solid #3a4256;border-radiu
 <p class="small">导入项目的 .io 文件，3D 展示出来（拖动旋转、滚轮缩放），<b>点击零件选中</b>，上传贴纸图自动贴到该零件你点的那个面，确认后加入打包清单，可连续贴多个零件。</p>
 <div id="projDrop">把 .io 文件拖到这里，或点击选择</div>
 <input type="file" id="projIoFile" accept=".io" hidden>
-<canvas id="projCanvas" style="margin-top:12px"></canvas>
-<p class="small" id="projSel">还没导入 IO</p>
+<div class="projLayout"><canvas id="projCanvas" style="margin-top:12px"></canvas>
+<div class="projSide"><p class="small" id="projSel">还没导入 IO</p>
 <div class="row">
 <button class="btn" id="projImgBtn">上传贴纸图</button>
 <input type="file" id="projImgFile" accept="image/*" hidden>
@@ -55,7 +55,7 @@ select,input{background:#11141a;color:#eee;border:1px solid #3a4256;border-radiu
 <button class="btn primary" id="projPack">打包下载三件套 zip</button>
 </div>
 <p class="small" id="projStatus"></p>
-</div>
+</div></div></div>
 </div></div>
 <script>
 const BASES=[
@@ -293,7 +293,7 @@ function ensureProjLibs(){
   if(!window.THREE)await loadScript('/vendor/three.min.js');
   if(!window.pako)await loadScript('/vendor/pako.min.js');
   if(!window.IO_PRIMS_B64)await loadScript('sticker-io-data.js?v=1');
-  if(typeof buildMpDataFromIo==='undefined')await loadScript('sticker-io.js?v=1');
+  if(typeof buildMpDataFromIo==='undefined')await loadScript('sticker-io.js?v=2');
  })();
  return projLibs;
 }
