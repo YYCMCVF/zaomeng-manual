@@ -322,10 +322,10 @@
             color: isSilver ? '#C9CDD2' : isGold ? '#C9971F' : isBlack ? '#101012' : hex,
             // 金属：略加粗糙度让反射有"金属光泽"而非死镜面；强度调回适中，
             // 让金色本身的暖色透出来（过度 envMapIntensity 反而把金反射成灰=塑料感）。
-            roughness: isSilver ? .08 : isGold ? .14 : isMetal ? .16 : isBlack ? .18 : isHose ? .16 : .45,
+            roughness: isSilver ? .08 : isGold ? .14 : isMetal ? .16 : isBlack ? .18 : isHose ? .68 : .45,
             metalness: isMetal ? 1.0 : 0,
             envMap: studioEnv,
-            envMapIntensity: isSilver ? 1.9 : isGold ? 1.6 : isMetal ? 1.45 : isBlack ? .6 : isHose ? .45 : 0,
+            envMapIntensity: isSilver ? 1.9 : isGold ? 1.6 : isMetal ? 1.45 : isBlack ? .6 : isHose ? .28 : 0,
             side: isSoft ? THREE.DoubleSide : THREE.FrontSide
           })
         };
@@ -568,7 +568,7 @@
     (scene.parts || []).forEach(function (p, pi) {
       var geo = new THREE.BufferGeometry();
       geo.addAttribute('position', new THREE.BufferAttribute(new Float32Array(p.pos), 3));
-      geo.addAttribute('normal', new THREE.BufferAttribute(smoothNormals(p.pos, p.idx || [], isHosePart(p) ? 80 : 40), 3));
+      geo.addAttribute('normal', new THREE.BufferAttribute(isHosePart(p)&&p.nrm?new Float32Array(p.nrm):smoothNormals(p.pos, p.idx || [], 40), 3));
       geo.setIndex(new THREE.BufferAttribute(new Uint16Array(p.idx || []), 1));
       geoCache[pi] = geo;
     });
@@ -624,7 +624,7 @@
             edgeCache[inst.p] = eg;
           } else if (THREE.EdgesGeometry) {
             try {
-              var supplement = new THREE.EdgesGeometry(geo, 30);
+              var supplement = new THREE.EdgesGeometry(geo, 15);
               var sp = supplement.attributes.position.array;
               var merged = new Float32Array((partEdge ? partEdge.length : 0) + sp.length);
               if (partEdge) merged.set(partEdge, 0);
