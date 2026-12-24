@@ -402,7 +402,7 @@ function setupLinkage(){
 /* ---- KY7213 绿牛联动（按 IO 真实结构）----
    后驱：L电机99499 → 传动轴24316 → 20齿32269 → 差速器62821b/6589 → 半轴4519/18948/3705 → 后轮，轮速=电机轴×0.71，前轮自由滚动同速。
    转向：舵机99498 → 12齿32270 → 齿条87761左右移 → 前轮偏转，方向盘2819视觉同步。
-   车门：左右门组（实例679-697 / 742-760）绕前铰链（z≈960）外开。
+   车门：左右门组（实例679-697 / 742-760）兰博剪刀门，绕顶部铰链（y≈425）向上掀开。
    坐标：X车宽 / Y高 / Z车长，后轮z=570，前轮z=1050，轮心y=363。 */
 var car={drive:false,steer:false,door:false,angle:0,phase:0,steerVal:0,doorT:0,doorTarget:0,items:[],ready:false,freeze:false};
 function setupCar(){
@@ -410,8 +410,8 @@ function setupCar(){
   function tag(idx,type,extra){var it=meshes[idx];if(!it)return;it.car=Object.assign({type:type},extra||{});car.items.push(it);}
   // 车轮（轮胎/轮毂/刹车盘实例号固定，轮胎原点偏移大不能按位置找）
   [859,860,862,863,858,861].forEach(function(i){tag(i,'rearWheel');});
-  tag(856,'frontWheel',{cx:459});tag(857,'frontWheel',{cx:459});tag(855,'frontWheel',{cx:459});
-  tag(865,'frontWheel',{cx:139});tag(866,'frontWheel',{cx:139});tag(864,'frontWheel',{cx:139});
+  tag(856,'frontWheel',{cx:434});tag(857,'frontWheel',{cx:434});tag(855,'frontWheel',{cx:434});
+  tag(865,'frontWheel',{cx:163});tag(866,'frontWheel',{cx:163});tag(864,'frontWheel',{cx:163});
   // 差速器+半轴随轮转（绕X轴 y=363,z=570）
   meshes.forEach(function(it){
     if(it.car)return;
@@ -425,7 +425,7 @@ function setupCar(){
     else if((it.pn==='32270.dat'||(it.pn==='24316.dat'&&Math.abs(z-1030)<3&&Math.abs(y-383)<3))&&Math.abs(x-297)<3){it.car={type:'pinion'};car.items.push(it);}
     else if(it.pn==='2819.dat'){it.car={type:'steerWheel'};car.items.push(it);}
     else if(it.pn==='3706.dat'&&Math.abs(z-1040)<3){it.car={type:'steerArm',cx:x};car.items.push(it);}
-    else if((it.pn==='32123a.dat'||it.pn==='24316.dat')&&Math.abs(y-363)<3&&Math.abs(z-1050)<3){it.car={type:'frontWheel',cx:x<297?139:459};car.items.push(it);}
+    else if((it.pn==='32123a.dat'||it.pn==='24316.dat')&&Math.abs(y-363)<3&&Math.abs(z-1050)<3){it.car={type:'frontWheel',cx:x<297?163:434};car.items.push(it);}
   });
   for(var i=679;i<=697;i++)tag(i,'doorR');
   for(var j=742;j<=760;j++)tag(j,'doorL');
@@ -443,7 +443,7 @@ function applyCar(){
   var M=_carM,T=_carT,T2=_carT2;
   var spin=car.angle, motor=car.angle/0.71;
   var steer=0.45*car.steerVal, rackX=18*car.steerVal, pinion=rackX/17;
-  var doorA=0.95*car.doorT;
+  var doorA=1.05*car.doorT;
   car.items.forEach(function(it){
     var c=it.car;
     if(c.type==='rearWheel'){ // 绕后轴X旋转
@@ -458,12 +458,12 @@ function applyCar(){
       M.makeTranslation(297,383,0).multiply(T.makeRotationZ(pinion)).multiply(T.makeTranslation(-297,-383,0)).multiply(it.origM);
     }else if(c.type==='steerWheel'){
       M.makeTranslation(377,403,0).multiply(T.makeRotationZ(pinion*1.4)).multiply(T.makeTranslation(-377,-403,0)).multiply(it.origM);
-    }else if(c.type==='steerArm'){
-      M.makeTranslation(c.cx,383,1040).multiply(T.makeRotationY(steer)).multiply(T.makeTranslation(-c.cx,-383,-1040)).multiply(it.origM);
-    }else if(c.type==='doorR'){ // 右门绕前铰链外开
-      M.makeTranslation(457,0,960).multiply(T.makeRotationY(-doorA)).multiply(T.makeTranslation(-457,0,-960)).multiply(it.origM);
+    }else if(c.type==='steerArm'){ // 转向拉杆只随齿条横移，不旋转（旋转会把底盘横梁甩歪）
+      M.makeTranslation(rackX*0.55,0,0).multiply(it.origM);
+    }else if(c.type==='doorR'){ // 兰博剪刀门：绕顶部铰链向上掀开
+      M.makeTranslation(457,425,0).multiply(T.makeRotationZ(doorA)).multiply(T.makeTranslation(-457,-425,0)).multiply(it.origM);
     }else if(c.type==='doorL'){
-      M.makeTranslation(137,0,960).multiply(T.makeRotationY(doorA)).multiply(T.makeTranslation(-137,0,-960)).multiply(it.origM);
+      M.makeTranslation(137,425,0).multiply(T.makeRotationZ(-doorA)).multiply(T.makeTranslation(-137,-425,0)).multiply(it.origM);
     }else return;
     it.mesh.matrix.copy(M);it.mesh.matrixWorldNeedsUpdate=true;
     if(it.edge){it.edge.matrix.copy(M);it.edge.matrixWorldNeedsUpdate=true;}
