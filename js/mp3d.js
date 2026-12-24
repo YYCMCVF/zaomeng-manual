@@ -225,12 +225,12 @@
       return c;
     }
     var texture = new THREE.CubeTexture([
-      makeFace('#eef3fa', '#5a6675', 40, 22, 80, .95),   // +X 右
-      makeFace('#d5dde8', '#454f5c', 92, 40, 74, .80),   // -X 左
-      makeFace('#ffffff', '#c9d3e2', 64, 34, 78, .95),   // +Y 顶光（最亮）
-      makeFace('#3a424d', '#22282f', 64, 104, 60, .30),  // -Y 地面（最暗）
-      makeFace('#ffffff', '#66727f', 48, 26, 82, .95),   // +Z 前
-      makeFace('#dde4ee', '#4c5764', 96, 54, 76, .80)    // -Z 后
+      makeFace('#f4f4f4', '#7a7a7a', 40, 22, 80, .85),
+      makeFace('#e2e2e2', '#5f5f5f', 92, 40, 74, .70),
+      makeFace('#ffffff', '#d9d9d9', 64, 34, 78, .90),
+      makeFace('#555555', '#333333', 64, 104, 60, .25),
+      makeFace('#ffffff', '#828282', 48, 26, 82, .85),
+      makeFace('#e8e8e8', '#666666', 96, 54, 76, .70)
     ]);
     texture.needsUpdate = true;
     if (THREE.sRGBEncoding) texture.encoding = THREE.sRGBEncoding;
@@ -288,6 +288,7 @@
     var isMetal = /chrome|metal|metallic|gold|silver|pearl|copper|bronze/i.test(name);
     var isGold = /gold/i.test(name);
     var isSilver = isMetal && !isGold && /silver|chrome/i.test(name);
+    var isBlack = !isMetal && /^black$/i.test(name);
     var cacheKey = hex.toLowerCase() + '|' + alpha + '|' + (isTrans ? 't' : isSoft ? 's' : 'n') + (isMetal ? '|m' : '') + (isGold ? '|g' : '') + (isSilver ? '|sv' : '');
     var cache = isSoft ? softCache : matCache;
     if (!cache[cacheKey]) {
@@ -313,13 +314,13 @@
         cache[cacheKey] = {
           transparent: false,
           normal: new THREE.MeshStandardMaterial({
-            color: isSilver ? '#E9EDF1' : hex,
+            color: isSilver ? '#E3E6E9' : isGold ? '#D9A62E' : isBlack ? '#101012' : hex,
             // 金属：略加粗糙度让反射有"金属光泽"而非死镜面；强度调回适中，
             // 让金色本身的暖色透出来（过度 envMapIntensity 反而把金反射成灰=塑料感）。
-            roughness: isSilver ? .15 : isMetal ? .25 : .92,
-            metalness: isMetal ? .9 : 0,
+            roughness: isSilver ? .12 : isGold ? .18 : isMetal ? .20 : isBlack ? .18 : .45,
+            metalness: isMetal ? .95 : 0,
             envMap: studioEnv,
-            envMapIntensity: isSilver ? 2.3 : isGold ? 1.4 : isMetal ? 1.3 : 0,
+            envMapIntensity: isSilver ? 1.6 : isGold ? 1.4 : isMetal ? 1.25 : isBlack ? .6 : 0,
             side: isSoft ? THREE.DoubleSide : THREE.FrontSide
           })
         };
@@ -521,8 +522,8 @@
 
     camera = new THREE.PerspectiveCamera(38, 1, 1, 20000);
     group = new THREE.Group();
-    edgeMaterial = new THREE.LineBasicMaterial({ color: 0x1a1a1a, transparent: true, opacity: .38 });
-    edgeMaterialWhite = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: .55 });
+    edgeMaterial = new THREE.LineBasicMaterial({ color: 0x1a1a1a, transparent: true, opacity: .22 });
+    edgeMaterialWhite = new THREE.LineBasicMaterial({ color: 0xc8ccd2, transparent: true, opacity: .32 });
     // pivot 作为旋转父节点：整组几何平移到原点后，旋转 pivot 即"绕模型自身中心"转，
     // 根除发动机包围盒中心离原点 1034 LDU 导致的"旋转飘走"。
     pivot = new THREE.Group();
@@ -530,12 +531,12 @@
     scene3 = new THREE.Scene();
     scene3.add(pivot);
 
-    scene3.add(new THREE.AmbientLight(0xffffff, .52));
+    scene3.add(new THREE.AmbientLight(0xffffff, .55));
     if (THREE.HemisphereLight) {
-      scene3.add(new THREE.HemisphereLight(0xffffff, 0x888888, .30));
+      scene3.add(new THREE.HemisphereLight(0xffffff, 0x999999, .22));
     }
 
-    keyLight = new THREE.DirectionalLight(0xffffff, .55);
+    keyLight = new THREE.DirectionalLight(0xffffff, .50);
     keyLight.position.set(240, 430, 320);
     if (keyLight.castShadow !== undefined) {
       keyLight.castShadow = true;
@@ -547,15 +548,15 @@
     scene3.add(keyLight);
     if (keyLight.target) scene3.add(keyLight.target);
 
-    var fill = new THREE.DirectionalLight(0x9fbaff, .16);
+    var fill = new THREE.DirectionalLight(0xececec, .08);
     fill.position.set(-320, 180, -280);
     scene3.add(fill);
 
-    var rim = new THREE.DirectionalLight(0xffa06e, .18);
+    var rim = new THREE.DirectionalLight(0xf2f2f2, .10);
     rim.position.set(80, -120, -360);
     scene3.add(rim);
 
-    var top = new THREE.DirectionalLight(0xffffff, .10);
+    var top = new THREE.DirectionalLight(0xffffff, .06);
     top.position.set(-40, 420, -140);
     scene3.add(top);
 
