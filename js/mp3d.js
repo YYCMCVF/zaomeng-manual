@@ -285,7 +285,7 @@
     alpha = Math.max(0, Math.min(255, alpha));
     var isTrans = !!info.isTrans || alpha < 255;
     var name = String(info.name || '');
-    var isMetal = /chrome|metal|metallic/i.test(name);
+    var isMetal = /chrome|metal|metallic|gold|silver|pearl|copper|bronze/i.test(name);
     var isGold = /gold/i.test(name);
     var cacheKey = hex.toLowerCase() + '|' + alpha + '|' + (isTrans ? 't' : isSoft ? 's' : 'n') + (isMetal ? '|m' : '') + (isGold ? '|g' : '');
     var cache = isSoft ? softCache : matCache;
@@ -315,10 +315,10 @@
             color: hex,
             // 金属：略加粗糙度让反射有"金属光泽"而非死镜面；强度调回适中，
             // 让金色本身的暖色透出来（过度 envMapIntensity 反而把金反射成灰=塑料感）。
-            roughness: isGold ? .25 : isMetal ? .3 : .92,
-            metalness: isMetal ? 1.0 : 0,
+            roughness: isMetal ? .25 : .92,
+            metalness: isMetal ? .9 : 0,
             envMap: studioEnv,
-            envMapIntensity: isGold ? .8 : isMetal ? .7 : 0,
+            envMapIntensity: isGold ? 1.5 : isMetal ? 1.3 : 0,
             side: isSoft ? THREE.DoubleSide : THREE.FrontSide
           })
         };
