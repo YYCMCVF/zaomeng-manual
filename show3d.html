@@ -563,12 +563,12 @@ function createStudioEnv(){
     return c;
   }
   var tex=new THREE.CubeTexture([
-    makeFace('#eef3fa','#5a6675',40,22,80,.95),
-    makeFace('#d5dde8','#454f5c',92,40,74,.8),
-    makeFace('#ffffff','#c9d3e2',64,34,78,.98),
-    makeFace('#3a424d','#22282f',64,104,60,.3),
-    makeFace('#ffffff','#66727f',48,26,82,.95),
-    makeFace('#dde4ee','#4c5764',96,54,76,.8)
+    makeFace('#f4f4f4','#7a7a7a',40,22,80,.85),
+    makeFace('#e2e2e2','#5f5f5f',92,40,74,.7),
+    makeFace('#ffffff','#d9d9d9',64,34,78,.9),
+    makeFace('#555555','#333333',64,104,60,.25),
+    makeFace('#ffffff','#828282',48,26,82,.85),
+    makeFace('#e8e8e8','#666666',96,54,76,.7)
   ]);
   tex.needsUpdate=true;
   if(THREE.sRGBEncoding)tex.encoding=THREE.sRGBEncoding;
@@ -579,6 +579,10 @@ function isSilverColor(c,code){
   var name=String((c&&c.name)||'');
   if(/gold|copper|bronze/i.test(name))return false;
   return /silver|chrome/i.test(name)||[82,83,189,383].indexOf(Number(code))>=0;
+}
+function isGoldColor(c,code){
+  var name=String((c&&c.name)||'');
+  return /gold/i.test(name)||[297,334].indexOf(Number(code))>=0;
 }
 function isMetalColor(c,code){
   var name=String((c&&c.name)||'');
@@ -593,18 +597,18 @@ function init(scene,product){
   camera=new THREE.PerspectiveCamera(38,1,1,30000);
   scene3=new THREE.Scene();pivot=new THREE.Group();group=new THREE.Group();if(!studioEnv)studioEnv=createStudioEnv();
   pivot.add(group);scene3.add(pivot);
-  scene3.add(new THREE.AmbientLight(0xffffff,0.52));
-  if(THREE.HemisphereLight)scene3.add(new THREE.HemisphereLight(0xffffff,0x888888,0.30));
-  keyLight=new THREE.DirectionalLight(0xffffff,0.55);keyLight.position.set(300,500,400);scene3.add(keyLight);
-  fillLight=new THREE.DirectionalLight(0x9fbaff,0.16);fillLight.position.set(-350,200,-300);scene3.add(fillLight);
-  var rim=new THREE.DirectionalLight(0xffa06e,0.18);rim.position.set(60,-100,-400);scene3.add(rim);
+  scene3.add(new THREE.AmbientLight(0xffffff,0.55));
+  if(THREE.HemisphereLight)scene3.add(new THREE.HemisphereLight(0xffffff,0x999999,0.22));
+  keyLight=new THREE.DirectionalLight(0xffffff,0.50);keyLight.position.set(300,500,400);scene3.add(keyLight);
+  fillLight=new THREE.DirectionalLight(0xececec,0.08);fillLight.position.set(-350,200,-300);scene3.add(fillLight);
+  var rim=new THREE.DirectionalLight(0xf2f2f2,0.10);rim.position.set(60,-100,-400);scene3.add(rim);
   bounds=sceneBounds(scene);
   center={x:(bounds.min[0]+bounds.max[0])/2,y:(bounds.min[1]+bounds.max[1])/2,z:(bounds.min[2]+bounds.max[2])/2};
   var geoCache={},matCache={},edgeCache={},printCache={};var printMat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:0.2,metalness:0,side:THREE.DoubleSide});
   // 5 款统一默认描边：浅色零件深色描边，黑色/深色零件白色描边
   // （厨房以浅色为主所以黑描边明显；丰田/兰博/机械狗黑零件多，黑描边画在黑零件上看不见）。
-  var edgeMat=new THREE.LineBasicMaterial({color:0x1a1a1a,transparent:true,opacity:0.38});
-  var edgeMatWhite=new THREE.LineBasicMaterial({color:0xffffff,transparent:true,opacity:0.55});
+  var edgeMat=new THREE.LineBasicMaterial({color:0x1a1a1a,transparent:true,opacity:0.22});
+  var edgeMatWhite=new THREE.LineBasicMaterial({color:0xc8ccd2,transparent:true,opacity:0.32});
   function edgeMatFor(hex){
     var h=String(hex||'').replace('#','');
     if(h.length!==6)return edgeMat;
@@ -626,9 +630,11 @@ function init(scene,product){
     if(!matCache[key]){
       var metal=isMetalColor(c,inst.c)&&!(c.alpha<255);
       var silver=metal&&isSilverColor(c,inst.c);
-      matCache[key]=new THREE.MeshStandardMaterial({color:silver?'#E9EDF1':c.hex,
-        roughness:silver?0.15:metal?0.25:0.2,metalness:metal?0.9:0,
-        envMap:metal?studioEnv:null,envMapIntensity:silver?2.3:metal?1.45:0,
+      var gold=metal&&isGoldColor(c,inst.c);
+      var black=!metal&&/^black$/i.test(String(c.name||''));
+      matCache[key]=new THREE.MeshStandardMaterial({color:silver?'#E3E6E9':gold?'#D9A62E':black?'#101012':c.hex,
+        roughness:silver?0.12:gold?0.18:metal?0.20:black?0.18:0.28,metalness:metal?0.95:0,
+        envMap:(metal||black)?studioEnv:null,envMapIntensity:silver?1.6:gold?1.4:metal?1.25:black?0.6:0,
         transparent:c.alpha<255,opacity:c.alpha<255?Math.max(0.25,c.alpha/255):1,side:THREE.DoubleSide});
     }
     var mesh=new THREE.Mesh(geo,matCache[key]);
@@ -742,7 +748,7 @@ function init(scene,product){
     $('themeBtn').textContent='🎨 换背景：'+themes[themeIdx][1];
     if(themeIdx===1){keyLight.intensity=0.55;fillLight.color.set(0xffe0b3);}
     else if(themeIdx===2){keyLight.intensity=0.85;fillLight.color.set(0x33ccff);}
-    else{keyLight.intensity=0.75;fillLight.color.set(0x9fbaff);}
+    else{keyLight.intensity=0.50;fillLight.color.set(0xececec);}
   });
   (function loop(now){
     if(autoRotate&&!drag)pivot.rotation.y+=0.004;
