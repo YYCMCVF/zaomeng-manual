@@ -52,7 +52,7 @@ window.__mpPromise=(function(){
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{height:100%}
 body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;color:#f5f7fb;overflow:hidden;background:#0a0c12;transition:background .6s}
-body.theme-studio{background:#ffffff;color:#222}body.theme-studio .panel{background:rgba(255,255,255,.9);border-color:rgba(0,0,0,.12);color:#222}body.theme-studio .products a{background:rgba(255,255,255,.85);color:#333;border-color:rgba(0,0,0,.15)}body.theme-studio button{border-color:rgba(0,0,0,.2);background:rgba(255,255,255,.7)}
+body.theme-studio{background:#ffffff;color:#222}body.theme-studio .panel{background:rgba(255,255,255,.9);border-color:rgba(0,0,0,.12);color:#222}body.theme-studio .products a{background:rgba(255,255,255,.85);color:#333;border-color:rgba(0,0,0,.15)}body.theme-studio button{border-color:rgba(0,0,0,.2);background:rgba(255,255,255,.7);color:#222}body.theme-studio button.on{background:#ff7549;border-color:#ff7549;color:#fff}body.theme-studio .products a.on{background:#ff7549;border-color:#ff7549;color:#fff}
 body.theme-desk{background:linear-gradient(180deg,#f6eeda 0%,#ead9ba 60%,#d3ba8f 100%);color:#2b2118}
 body.theme-game{background:radial-gradient(circle at 50% 20%,#123a5c 0%,#0a1e3a 45%,#050a18 100%)}
 #stage{position:fixed;inset:0}
@@ -135,10 +135,15 @@ var PRODUCTS=[['1','丰田 Supra'],['2','兰博基尼发动机'],['3','小机械
 var no=decodeURIComponent((location.search.match(/no=([^&]+)/)||[])[1]||'1');
 if(/[?&]embed=1/.test(location.search))document.body.classList.add('embed');
 var nav=document.getElementById('products');
-PRODUCTS.forEach(function(p){
+function renderNav(list){nav.innerHTML='';list.forEach(function(p){
   var a=document.createElement('a');a.href='/show3d.html?no='+encodeURIComponent(p[0]);a.textContent=p[1];
   if(p[0]===no)a.className='on';nav.appendChild(a);
-});
+});}
+renderNav(PRODUCTS);
+fetch('/api/products.json').then(function(r){return r.json()}).then(function(d){
+  var list=(d.data||[]).map(function(p){return[p.productNo,p.name]});
+  if(list.length)renderNav(list);
+}).catch(function(){});
 if(document.body.classList.contains('embed'))document.getElementById('manualLink').style.display='none';
 document.getElementById('manualLink').href='/manuals/'+encodeURIComponent(no)+'.html';
 if(no==='2')document.getElementById('arLink').style.display='';
