@@ -527,7 +527,7 @@
 
     camera = new THREE.PerspectiveCamera(38, 1, 1, 20000);
     group = new THREE.Group();
-    edgeMaterial = new THREE.LineBasicMaterial({ color: 0x1a1a1a, transparent: true, opacity: .22 });
+    edgeMaterial = new THREE.LineBasicMaterial({ color: 0x1a1a1a, transparent: true, opacity: .45 });
     edgeMaterialWhite = new THREE.LineBasicMaterial({ color: 0xc8ccd2, transparent: true, opacity: .32 });
     // pivot 作为旋转父节点：整组几何平移到原点后，旋转 pivot 即"绕模型自身中心"转，
     // 根除发动机包围盒中心离原点 1034 LDU 导致的"旋转飘走"。
@@ -618,7 +618,7 @@
         if (!edgeCache[inst.p]) {
           var partEdge = (scene.parts[inst.p] || {}).edge;
           var nativeSeg = partEdge ? partEdge.length / 6 : 0;
-          if (nativeSeg >= 20) {
+          if (nativeSeg >= 100) {
             var eg = new THREE.BufferGeometry();
             eg.addAttribute('position', new THREE.BufferAttribute(new Float32Array(partEdge), 3));
             edgeCache[inst.p] = eg;
