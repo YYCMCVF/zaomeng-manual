@@ -1178,19 +1178,37 @@ function projComputeFace(it,lp,ln,hitFaceIdx){
    const e1=[b[0]-a[0],b[1]-a[1],b[2]-a[2]],e2=[c[0]-a[0],c[1]-a[1],c[2]-a[2]];
    let n=[e1[1]*e2[2]-e1[2]*e2[1],e1[2]*e2[0]-e1[0]*e2[2],e1[0]*e2[1]-e1[1]*e2[0]];
    const l=Math.hypot(...n)||1;return{n:n.map(x=>x/l),a};};
-  const planeD=centerL[0]*nL[0]+centerL[1]*nL[1]+centerL[2]*nL[2];
-  const ok=new Set();
-  for(let t=0;t<idx.length/3;t++){const{n,a}=triN(t);
-   const dd=a[0]*nL[0]+a[1]*nL[1]+a[2]*nL[2]-planeD;
-   // 只贴一个面：与点击面共面（法向一致+同一平面）的三角面才算这个面，侧面不包过去
-   if(n[0]*nL[0]+n[1]*nL[1]+n[2]*nL[2]>0.985&&Math.abs(dd)<1.2)ok.add(t);}
-  // 连通：共享量化顶点
+  // 面展开（42531 异形面教训）：这类面不是一个平面——法向沿面渐变、被销孔切成
+  // 几块。只认严格共面连通块，面就只剩一小块，贴纸跟着缩成一小块。
+  // 规则：沿共享边展开，相邻法向夹角<35°（曲面/斜面渐变能走过去，90°侧面/
+  // 包边走不过去），且与种子法向总夹角<28°（不顺着倒角包到侧面）；
+  // 另外与种子严格共面的孤岛（被孔切开的同一面）直接并入。
+  const triCount=idx.length/3,tns=[],tcs=[];
+  for(let t=0;t<triCount;t++){const{n,a}=triN(t);tns.push(n);
+   const b=P(idx[t*3+1]),c=P(idx[t*3+2]);
+   tcs.push([(a[0]+b[0]+c[0])/3,(a[1]+b[1]+c[1])/3,(a[2]+b[2]+c[2])/3]);}
+  const seedT=(hitFaceIdx>=0&&hitFaceIdx<triCount)?hitFaceIdx:0;
+  const seedN=tns[seedT];
+  const planeD=centerL[0]*seedN[0]+centerL[1]*seedN[1]+centerL[2]*seedN[2];
   const vkey=i=>{const q=P(i);return Math.round(q[0]*2)+','+Math.round(q[1]*2)+','+Math.round(q[2]*2)};
-  const byV=new Map();
-  ok.forEach(t=>{for(let k=0;k<3;k++){const key=vkey(idx[t*3+k]);if(!byV.has(key))byV.set(key,[]);byV.get(key).push(t);}});
-  const seen=new Set(),stack=ok.has(hitFaceIdx)?[hitFaceIdx]:[...ok].slice(0,1);
-  while(stack.length){const t=stack.pop();if(seen.has(t))continue;seen.add(t);
-   for(let k=0;k<3;k++)(byV.get(vkey(idx[t*3+k]))||[]).forEach(nt=>{if(!seen.has(nt))stack.push(nt)});}
+  const edgeMap=new Map(),adj=Array.from({length:triCount},()=>[]);
+  for(let t=0;t<triCount;t++){const ks=[0,1,2].map(k=>vkey(idx[t*3+k]));
+   for(let k=0;k<3;k++){const ek=ks[k]<ks[(k+1)%3]?ks[k]+'|'+ks[(k+1)%3]:ks[(k+1)%3]+'|'+ks[k];
+    const lst=edgeMap.get(ek);
+    if(lst){lst.forEach(o=>{adj[t].push(o);adj[o].push(t);});lst.push(t);}
+    else edgeMap.set(ek,[t]);}}
+  const dot3=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+  const seen=new Set([seedT]),stack=[seedT];
+  // 共面孤岛并入（同法向+同平面，投影距点击<240LDU，防并到远处同平面）
+  for(let t=0;t<triCount;t++){if(seen.has(t))continue;
+   if(dot3(tns[t],seedN)>0.985&&Math.abs(dot3(tcs[t],seedN)-planeD)<1.2&&
+      Math.hypot(tcs[t][0]-centerL[0],tcs[t][1]-centerL[1],tcs[t][2]-centerL[2])<240){
+    seen.add(t);stack.push(t);}}
+  while(stack.length){const t=stack.pop();
+   for(const nb of adj[t]){if(seen.has(nb))continue;
+    if(dot3(tns[nb],tns[t])<0.82)continue; // 相邻转角>35° = 侧面/包边，不包过去
+    if(dot3(tns[nb],seedN)<0.88)continue; // 总偏离>28° = 已转到别的面
+    seen.add(nb);stack.push(nb);}}
   faceTris=[...seen];
  }
  let near=[];
@@ -1344,18 +1362,28 @@ function projSurfacePatch(){
   const seedC=[tcs[seed*3],tcs[seed*3+1],tcs[seed*3+2]];
   const seedDist=dot([seedC[0]-projFace.center[0],seedC[1]-projFace.center[1],seedC[2]-projFace.center[2]],n);
   const seen=new Set([seed]),stack=[seed];candList=[];
+  // 与 projComputeFace 同规则：相邻夹角<35°渐变展开、总偏离种子<28°、
+  // 严格共面孤岛并入。只认共面连通块会让 42531 这类异形面只剩一小块。
+  const inRange=cent=>{const r=[cent[0]-c[0],cent[1]-c[1],cent[2]-c[2]];
+   return Math.abs(dot(r,u))<=hw+40&&Math.abs(dot(r,v))<=hh+40;};
+  for(let t=0;t<idx.length/3;t++){if(seen.has(t))continue;
+   const tn=[tns[t*3],tns[t*3+1],tns[t*3+2]];
+   if(dot(tn,seedN)<=0.985)continue;
+   const cent=[tcs[t*3],tcs[t*3+1],tcs[t*3+2]];
+   const dist=dot([cent[0]-projFace.center[0],cent[1]-projFace.center[1],cent[2]-projFace.center[2]],n);
+   if(Math.abs(dist-seedDist)>1.2||!inRange(cent))continue;
+   seen.add(t);stack.push(t);}
   while(stack.length){
    const t=stack.pop();
-   candList.push({t,tn:[tns[t*3],tns[t*3+1],tns[t*3+2]]});
+   const tn=[tns[t*3],tns[t*3+1],tns[t*3+2]];
+   candList.push({t,tn});
    for(const nb of adj[t]){
     if(seen.has(nb))continue;
     const ntn=[tns[nb*3],tns[nb*3+1],tns[nb*3+2]];
-    if(dot(ntn,seedN)<0.985)continue; // 法向变了 = 侧面，不包过去
+    if(dot(ntn,tn)<0.82)continue; // 相邻转角>35° = 侧面/包边，不包过去
+    if(dot(ntn,seedN)<0.88)continue; // 总偏离>28° = 已转到别的面
     const cent=[tcs[nb*3],tcs[nb*3+1],tcs[nb*3+2]];
-    const r=[cent[0]-c[0],cent[1]-c[1],cent[2]-c[2]];
-    if(Math.abs(dot(r,u))>hw+40||Math.abs(dot(r,v))>hh+40)continue;
-    const dist=dot([cent[0]-projFace.center[0],cent[1]-projFace.center[1],cent[2]-projFace.center[2]],n);
-    if(Math.abs(dist-seedDist)>1.2)continue; // 不共面 = 另一个面，不贴
+    if(!inRange(cent))continue;
     seen.add(nb);stack.push(nb);
    }
   }
