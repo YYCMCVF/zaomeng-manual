@@ -111,7 +111,7 @@ body:not([data-mode=sheet]) .only-sheet{display:none!important}
    <button class="btn primary" id="projSheetBtn">上传 AI 整版贴纸（按刀模自动裁切）</button>
    <input type="file" id="projSheetFile" accept="image/*,.ai,.pdf,application/pdf" multiple hidden>
    <label>整版宽度 mm（传 .ai 自动读，不用填）<input id="projSheetW" type="number" value="197.7" step="0.1"></label>
-   <p class="small">可直接上传 <b>.ai 文件</b>，自动读文件里的真实尺寸，不用填宽度；传 PNG/JPG 图片才需要填整版宽度。整版拖到左边舞台也可以。刀模请固定在 AI 第一个图层（图层名含「刀模」最好）：自动用刀模形状做剪贴蒙版，出血（刀模外 2–3mm）切掉、不串隔壁贴纸，每张按刀模尺寸建画布、导出 300dpi PNG 进图库。<b>点选一张，再点左边零件，直接贴上</b>（如 64680 大斜面，自动按面适配大小）。</p>
+   <p class="small">可直接上传 <b>.ai 文件</b>，自动读文件里的真实尺寸，不用填宽度；传 PNG/JPG 图片才需要填整版宽度。整版拖到左边舞台也可以。刀模请固定在 AI 第一个图层（图层名含「刀模」最好）：自动用刀模形状做剪贴蒙版，出血（刀模外 2–3mm）切掉、不串隔壁贴纸，每张按刀模尺寸建画布、导出 300dpi PNG 进图库。<b>点选一张，再点左边零件，直接贴上</b>（贴纸按刀模真实尺寸对位到你点的那一面，透明区不显示）。</p>
    <div id="projLib" class="libGrid"><p class="small libEmpty">图库还空：上传 AI 整版贴纸图，自动裁切后出现在这里</p></div>
    <button class="btn" id="projLibClear" style="display:none">清空图库</button>
    <button class="btn" id="projImgBtn">或上传单张贴纸图</button>
@@ -931,28 +931,65 @@ function projPick(cx,cy){
  const hits=ray.intersectObjects(cand.slice(0,16).map(x=>x.mesh));
  if(!hits.length){projStatus('没点中零件，换个位置点');return}
  const hit=hits[0],it=hit.object.userData.item;
- projSel=it;projRot=0;
+ projSel=it;projRot=0;projScale=100;{const sc=$('projScale');if(sc){sc.value=100;$('projScaleVal').textContent='100%'}}
  // 世界 → 零件本地 mp 坐标 → LDraw 坐标 (x,-y,-z)
  const inv=(function(m){var inv=new THREE.Matrix4();return inv.invert?inv.copy(m).invert():inv.getInverse(m)})(it.mesh.matrixWorld);
  const lp=hit.point.clone().applyMatrix4(inv);
- const nm=new THREE.Matrix3().getNormalMatrix(inv);
- let ln=hit.face?hit.face.normal.clone().applyMatrix3(nm).normalize():new THREE.Vector3(0,1,0);
+ // hit.face.normal 本来就是零件本地坐标，不能再乘逆矩阵（旧写法把法向转错，贴纸 sideways 悬空）
+ let ln=hit.face?hit.face.normal.clone().normalize():new THREE.Vector3(0,1,0);
  const centerL=[lp.x,-lp.y,-lp.z];
  let nL=[ln.x,-ln.y,-ln.z];const nl=Math.hypot(...nL)||1;nL=nL.map(v=>v/nl);
  // 面内坐标轴：u 右、v 下（LDraw 上 = -y）
- const ref=Math.abs(nL[1])<0.9?[0,-1,0]:[0,0,-1];
- let u=[nL[1]*ref[2]-nL[2]*ref[1],nL[2]*ref[0]-nL[0]*ref[2],nL[0]*ref[1]-nL[1]*ref[0]];
+ // u=贴纸右、v=贴纸下（与 recttex UV 一致）。u 按世界水平方向定：贴纸在零件那一面上正着贴，长边对长边，不 sideways
+ const nW=ln.clone().applyMatrix3(new THREE.Matrix3().getNormalMatrix(it.mesh.matrixWorld)).normalize();
+ let rightW=new THREE.Vector3(0,1,0).cross(nW);
+ if(rightW.length()<0.2)rightW=new THREE.Vector3(0,0,-1).cross(nW);
+ rightW.normalize();
+ const rightL=rightW.clone().applyMatrix3(new THREE.Matrix3().getNormalMatrix(inv)).normalize();
+ let u=[rightL.x,-rightL.y,-rightL.z];
  const ul=Math.hypot(...u)||1;u=u.map(v=>v/ul);
- let v=[nL[1]*u[2]-nL[2]*u[1],nL[2]*u[0]-nL[0]*u[2],nL[0]*u[1]-nL[1]*u[0]];
- // 面范围：几何顶点投影到 u/v，优先取贴近该面的顶点
- const pos=it.part.pos;let pts=[];
- for(let i=0;i<pos.length;i+=3){
-  const p=[pos[i],-pos[i+1],-pos[i+2]];
-  const d=(p[0]-centerL[0])*nL[0]+(p[1]-centerL[1])*nL[1]+(p[2]-centerL[2])*nL[2];
-  pts.push({p,d,pu:p[0]*u[0]+p[1]*u[1]+p[2]*u[2],pv:p[0]*v[0]+p[1]*v[1]+p[2]*v[2]});
+ let v=[u[1]*nL[2]-u[2]*nL[1],u[2]*nL[0]-u[0]*nL[2],u[0]*nL[1]-u[1]*nL[0]];
+ // 面范围：只取与点击三角面共面且连通的那一面（不要整件范围，否则贴纸悬空/盖整件）
+ const pos=it.part.pos,idx=it.part.idx||[];let pts=[];
+ const P=i=>[pos[i*3],-pos[i*3+1],-pos[i*3+2]];
+ const hitFaceIdx=hit.faceIndex!=null?hit.faceIndex:-1;
+ let faceTris=[];
+ if(idx.length&&hitFaceIdx>=0){
+  const triN=t=>{const a=P(idx[t*3]),b=P(idx[t*3+1]),c=P(idx[t*3+2]);
+   const e1=[b[0]-a[0],b[1]-a[1],b[2]-a[2]],e2=[c[0]-a[0],c[1]-a[1],c[2]-a[2]];
+   let n=[e1[1]*e2[2]-e1[2]*e2[1],e1[2]*e2[0]-e1[0]*e2[2],e1[0]*e2[1]-e1[1]*e2[0]];
+   const l=Math.hypot(...n)||1;return{n:n.map(x=>x/l),a};};
+  const planeD=centerL[0]*nL[0]+centerL[1]*nL[1]+centerL[2]*nL[2];
+  const ok=new Set();
+  for(let t=0;t<idx.length/3;t++){const{n,a}=triN(t);
+   if(Math.abs(n[0]*nL[0]+n[1]*nL[1]+n[2]*nL[2])>0.985&&Math.abs(a[0]*nL[0]+a[1]*nL[1]+a[2]*nL[2]-planeD)<1.2)ok.add(t);}
+  // 连通：共享量化顶点
+  const vkey=i=>{const q=P(i);return Math.round(q[0]*2)+','+Math.round(q[1]*2)+','+Math.round(q[2]*2)};
+  const byV=new Map();
+  ok.forEach(t=>{for(let k=0;k<3;k++){const key=vkey(idx[t*3+k]);if(!byV.has(key))byV.set(key,[]);byV.get(key).push(t);}});
+  const seen=new Set(),stack=ok.has(hitFaceIdx)?[hitFaceIdx]:[...ok].slice(0,1);
+  while(stack.length){const t=stack.pop();if(seen.has(t))continue;seen.add(t);
+   for(let k=0;k<3;k++)(byV.get(vkey(idx[t*3+k]))||[]).forEach(nt=>{if(!seen.has(nt))stack.push(nt)});}
+  faceTris=[...seen];
+  // 同一平面被凸点/孔切碎时，连通块只是局部，中心会偏；整面范围不大时用全部共面三角对位
+  if(ok.size>seen.size){
+   const ext=tris=>{let a=[1e9,1e9],b=[-1e9,-1e9];tris.forEach(t=>{for(let k=0;k<3;k++){const q=P(idx[t*3+k]);const pu=q[0]*u[0]+q[1]*u[1]+q[2]*u[2],pv=q[0]*v[0]+q[1]*v[1]+q[2]*v[2];a=[Math.min(a[0],pu),Math.min(a[1],pv)];b=[Math.max(b[0],pu),Math.max(b[1],pv)];}});return[b[0]-a[0],b[1]-a[1]]};
+   const e1=ext(faceTris),e2=ext([...ok]);
+   if(e2[0]<=e1[0]*1.6+4&&e2[1]<=e1[1]*1.6+4)faceTris=[...ok];
+  }
  }
- let near=pts.filter(q=>Math.abs(q.d)<2.5);
- if(near.length<4)near=pts;
+ let near=[];
+ if(faceTris.length){
+  const used=new Set();
+  faceTris.forEach(t=>{for(let k=0;k<3;k++){const vi=idx[t*3+k];if(used.has(vi))continue;used.add(vi);
+   const q=P(vi);near.push({p:q,pu:q[0]*u[0]+q[1]*u[1]+q[2]*u[2],pv:q[0]*v[0]+q[1]*v[1]+q[2]*v[2]});}});
+ }else{
+  for(let i=0;i<pos.length;i+=3){const q=[pos[i],-pos[i+1],-pos[i+2]];
+   const d=(q[0]-centerL[0])*nL[0]+(q[1]-centerL[1])*nL[1]+(q[2]-centerL[2])*nL[2];
+   pts.push({p:q,d,pu:q[0]*u[0]+q[1]*u[1]+q[2]*u[2],pv:q[0]*v[0]+q[1]*v[1]+q[2]*v[2]});}
+  near=pts.filter(q=>Math.abs(q.d)<1.2);
+  if(near.length<4)near=pts;
+ }
  const pu=near.map(q=>q.pu),pv=near.map(q=>q.pv);
  const faceW=Math.max(...pu)-Math.min(...pu),faceH=Math.max(...pv)-Math.min(...pv);
  const cu=(Math.max(...pu)+Math.min(...pu))/2,cv=(Math.max(...pv)+Math.min(...pv))/2;
@@ -984,9 +1021,14 @@ function projPick(cx,cy){
 function projStickerSize(){
  if(!projFace)return[10,10];
  if(projFace.crossW)return[projFace.crossW,projFace.crossH];
- let W=projFace.faceW*0.92,H=projFace.faceH*0.92;
- if(projImg){const ar=projImg.w/projImg.h;
-  if(W/H>ar)W=H*ar;else H=W/ar;}
+ // 画布虽是方形/矩形，图案按刀模形状、其余透明；尺寸按刀模真实 mm 对位（1LDU=0.4mm），不拉满整面
+ let W,H;
+ if(projImg&&projImg.mmW>0&&projImg.mmH>0){W=projImg.mmW/0.4;H=projImg.mmH/0.4;
+  // 旋转90°时宽高互换方向由 projAxes 处理，这里保持画布原始宽高
+ }else{
+  W=projFace.faceW*0.92;H=projFace.faceH*0.92;
+  if(projImg){const ar=projImg.w/projImg.h;if(W/H>ar)W=H*ar;else H=W/ar;}
+ }
  const s=projScale/100;return[W*s,H*s];
 }
 function projAxes(){
@@ -1003,10 +1045,10 @@ function projUpdatePreview(){
  const uM=v3(toMp(u)),vM=v3(toMp(v)),nM=v3(toMp(n)),cM=v3(toMp(c));
  const tex=new THREE.Texture(projImg.img);tex.needsUpdate=true;if(THREE.sRGBEncoding)tex.encoding=THREE.sRGBEncoding;
  const mesh=new THREE.Mesh(new THREE.PlaneGeometry(W,H),
-  new THREE.MeshBasicMaterial({map:tex,transparent:true,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}));
+  new THREE.MeshBasicMaterial({map:tex,transparent:true,alphaTest:0.05,depthWrite:false,side:THREE.FrontSide,polygonOffset:true,polygonOffsetFactor:-4,polygonOffsetUnits:-4}));
  const basis=new THREE.Matrix4().makeBasis(uM,vM.clone().negate(),nM);
  mesh.quaternion.setFromRotationMatrix(basis);
- mesh.position.copy(cM).addScaledVector(nM,0.25);
+ mesh.position.copy(cM).addScaledVector(nM,0.12);mesh.renderOrder=5;
  projSel.mesh.add(mesh);projPreview=mesh;
 }
 function projTexDat(name){
