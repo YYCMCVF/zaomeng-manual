@@ -144,7 +144,7 @@ body[data-stage-bg=dark] .peStage{background:#3a3d42}
    <div class="scaleRow"><span>大小</span><input type="range" id="projScale" min="20" max="250" value="100"><span id="projScaleVal">100%</span></div>
    <div class="scaleRow"><span>旋转</span><input type="range" id="projAngleRange" min="-180" max="180" value="0"><span id="projAngleVal">0°</span></div>
    <button class="btn" id="projRotate">旋转 90°</button>
-   <p class="small">贴纸只贴点击的那一个面，侧面不包过去，超出这个面自动裁掉。直接拖贴纸（或选中零件）移动，滚轮调大小，旋转滑杆或 Alt+拖动旋转；调好点「贴到这个零件」。</p>
+   <p class="small">平面件贴上自动对齐面四角，方向不对点「旋转 90°」；异形件按刀模真实尺寸只贴点击的那一个面，侧面不包过去。直接拖贴纸移动，滚轮调大小；调好点「贴到这个零件」。</p>
   </section>
   <section class="only-project">
    <h2><i>3</i>贴上</h2>
@@ -1205,6 +1205,51 @@ function projComputeFace(it,lp,ln,hitFaceIdx){
   near=pts.filter(q=>Math.abs(q.d)<1.2);
   if(near.length<4)near=pts;
  }
+ // 平面矩形面判定：面三角投影面积 / 最小外接矩形面积。矩形面把 u/v 转到面边方向，
+ // 后面贴纸四角自动对齐面四角；异形面（轮拱/弧面/圆面）不对齐，保持刀模真实尺寸只贴共面。
+ let planarRect=false,rectFill=0;
+ if(faceTris.length&&near.length>=4){
+  let triArea=0;
+  faceTris.forEach(t=>{const q=[0,1,2].map(k=>{const a=P(idx[t*3+k]);
+    return[a[0]*u[0]+a[1]*u[1]+a[2]*u[2],a[0]*v[0]+a[1]*v[1]+a[2]*v[2]];});
+   triArea+=Math.abs((q[1][0]-q[0][0])*(q[2][1]-q[0][1])-(q[2][0]-q[0][0])*(q[1][1]-q[0][1]))/2;});
+  const pts=[...new Map(near.map(q=>[Math.round(q.pu*2)+','+Math.round(q.pv*2),[q.pu,q.pv]])).values()]
+   .sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
+  const cross2=(o,a,b)=>(a[0]-o[0])*(b[1]-o[1])-(a[1]-o[1])*(b[0]-o[0]);
+  const hull=[];
+  for(const q of pts){while(hull.length>=2&&cross2(hull[hull.length-2],hull[hull.length-1],q)<=0)hull.pop();hull.push(q);}
+  const lower=hull.length;
+  for(let i=pts.length-2;i>=0;i--){const q=pts[i];
+   while(hull.length>lower&&cross2(hull[hull.length-2],hull[hull.length-1],q)<=0)hull.pop();hull.push(q);}
+  hull.pop();
+  let best=null;
+  for(let i=0;i<hull.length;i++){
+   const a=hull[i],b=hull[(i+1)%hull.length];
+   let ang=Math.atan2(b[1]-a[1],b[0]-a[0]);
+   const ca=Math.cos(ang),sa=Math.sin(ang);
+   let mnU=1e18,mxU=-1e18,mnV=1e18,mxV=-1e18;
+   for(const q of pts){const ru=q[0]*ca+q[1]*sa,rv=-q[0]*sa+q[1]*ca;
+    mnU=Math.min(mnU,ru);mxU=Math.max(mxU,ru);mnV=Math.min(mnV,rv);mxV=Math.max(mxV,rv);}
+   const rw=mxU-mnU,rh=mxV-mnV,area=rw*rh;
+   if(!best||area<best.area)best={ang,rw,rh,area};
+  }
+  if(best&&best.rw>=8&&best.rh>=8){
+   rectFill=Math.min(1,triArea/best.area);
+   planarRect=rectFill>=0.86;
+   if(planarRect){
+    // 角度归一到 [-45,45]：u 保持大致向右，宽高随之交换，方向不对用户自己旋转
+    let ang=best.ang;
+    while(ang>Math.PI/4)ang-=Math.PI/2;
+    while(ang<=-Math.PI/4)ang+=Math.PI/2;
+    if(Math.abs(ang)>0.001){
+     const ca=Math.cos(ang),sa=Math.sin(ang);
+     const u2=u.map((x,i)=>x*ca+v[i]*sa),v2=v.map((x,i)=>-u[i]*sa+x*ca);
+     u=u2;v=v2;
+     near.forEach(q=>{const pu0=q.pu,pv0=q.pv;q.pu=pu0*ca+pv0*sa;q.pv=-pu0*sa+pv0*ca;});
+    }
+   }
+  }
+ }
  const pu=near.map(q=>q.pu),pv=near.map(q=>q.pv);
  const faceW=Math.max(...pu)-Math.min(...pu),faceH=Math.max(...pv)-Math.min(...pv);
  const cu=(Math.max(...pu)+Math.min(...pu))/2,cv=(Math.max(...pv)+Math.min(...pv))/2;
@@ -1213,7 +1258,7 @@ function projComputeFace(it,lp,ln,hitFaceIdx){
  const dv=cv-(centerL[0]*v[0]+centerL[1]*v[1]+centerL[2]*v[2]);
  const center=[centerL[0]+u[0]*du+v[0]*dv,centerL[1]+u[1]*du+v[1]*dv,centerL[2]+u[2]*du+v[2]*dv];
  const faceName=Math.abs(nL[1])>0.9?(nL[1]<0?'顶面':'底面'):Math.abs(nL[2])>0.9?(nL[2]>0?'正面':'背面'):Math.abs(nL[0])>0.9?(nL[0]>0?'右侧面':'左侧面'):'斜面';
- projFace={center,n:nL,u,v,faceW:Math.max(faceW,4),faceH:Math.max(faceH,4),faceName,seedTri:hitFaceIdx};
+ projFace={center,n:nL,u,v,faceW:Math.max(faceW,4),faceH:Math.max(faceH,4),faceName,seedTri:hitFaceIdx,planarRect,rectFill};
  {const rot=new THREE.Matrix3().getNormalMatrix(it.mesh.matrixWorld);
   const toW=a=>{const m=[a[0],-a[1],-a[2]];const vv=new THREE.Vector3(m[0],m[1],m[2]).applyMatrix3(rot).normalize();return[vv.x,vv.y,vv.z]};
   const cMp=[center[0],-center[1],-center[2]];
@@ -1222,8 +1267,15 @@ function projComputeFace(it,lp,ln,hitFaceIdx){
  return faceName;
 }
 function projAutoFit(){
- // 贴纸完整不减少：按刀模真实尺寸 100% 贴，不自动缩小到面内、不自动旋转。
- // 超出零件的部分由表面烘焙裁掉，零件表面有的地方图案完整显示。
+ if(projFace&&projImg&&projFace.planarRect&&!projFace.crossW){
+  // 平面矩形件：贴纸四角自动对齐面四角（居中、尺寸=面尺寸、边对边）。
+  // 方向不对用户点「旋转 90°」自己转，转后宽高互换仍对齐四角。
+  projFace.sizeOverride=[projFace.faceW,projFace.faceH];
+  projOff=[0,0];projScale=100;projAngle=0;
+ }else if(projFace&&!projFace.crossW&&projFace.faceName.indexOf('跨件填充')<0){
+  // 异形件：不拉伸对齐，按刀模真实尺寸 100% 贴，只贴点击的共面，侧面不包。
+  delete projFace.sizeOverride;
+ }
  projSyncControls();
 }
 function projCenter(){
@@ -1232,7 +1284,8 @@ function projCenter(){
 }
 function projStickerSize(){
  if(!projFace)return[10,10];
- if(projFace.sizeOverride)return[projFace.sizeOverride[0]*projScale/100,projFace.sizeOverride[1]*projScale/100];
+ if(projFace.sizeOverride){const o=projFace.sizeOverride,sw=((projRot%2)+2)%2===1;
+  return[(sw?o[1]:o[0])*projScale/100,(sw?o[0]:o[1])*projScale/100];}
  if(projFace.crossW)return[projFace.crossW,projFace.crossH];
  // 画布虽是方形/矩形，图案按刀模形状、其余透明；尺寸按刀模真实 mm 对位（1LDU=0.4mm），不拉满整面
  let W,H;
@@ -1644,7 +1697,7 @@ function projLibPick(i){
   $('projImgThumb').src=it.url;$('projImgThumb').style.display='inline-block';
   if(projCrossMode){projCrossPreview();
    projStatus('已选图库第 '+(i+1)+' 张。跨件模式：点选多个零件后点「跨件整张覆盖所选零件」');}
-  else if(projSel&&projFace){projAutoFit();projUpdatePreview();projLibArmed=false;projStatus('已自动贴合面：拖贴纸微调位置，滚轮调大小，Alt+拖旋转，调好点「贴到这个零件」');}
+  else if(projSel&&projFace){projAutoFit();projUpdatePreview();projLibArmed=false;projStatus(projFace.planarRect?'平面件已自动对齐四角：方向不对点「旋转 90°」，调好点「贴到这个零件」':'异形件按刀模真实尺寸只贴这一面：拖贴纸微调，调好点「贴到这个零件」');}
   else projStatus('已选图库第 '+(i+1)+' 张（'+(it.mmW?it.mmW.toFixed(1)+'×'+it.mmH.toFixed(1)+'mm · ':'')+it.match.replace('自动匹配 ','')+'）。点左边要贴的零件，直接贴上。');
   peSyncControls();peStatus('贴纸已贴合这个面，顺零件形状完整显示，拖动微调后确认返回模型');
  };
@@ -1790,8 +1843,8 @@ function peInit(){
    if(hits.length&&hits[0].faceIndex!=null&&hits[0].faceIndex!==projFace.seedTri){
     const ln=hits[0].face?hits[0].face.normal.clone().normalize():new THREE.Vector3(0,1,0);
     projComputeFace(projSel,hits[0].point.clone(),ln,hits[0].faceIndex);
-    projOff=[0,0];projAngle=0;projRot=0;
-    if(projImg){projArmed=true;projUpdatePreview();}
+    projOff=[0,0];projAngle=0;projRot=0;projScale=100;
+    if(projImg){projArmed=true;projAutoFit();projUpdatePreview();}
     peSyncControls();
     peStatus('已换到 '+projFace.faceName+'，选贴纸或拖动微调，贴好确认返回模型');
    }
