@@ -563,18 +563,23 @@ function createStudioEnv(){
     return c;
   }
   var tex=new THREE.CubeTexture([
-    makeFace('#d7e0ee','#232b36',40,22,70,.9),
-    makeFace('#aab4c4','#161c24',92,40,64,.65),
+    makeFace('#eef3fa','#5a6675',40,22,80,.95),
+    makeFace('#d5dde8','#454f5c',92,40,74,.8),
     makeFace('#ffffff','#c9d3e2',64,34,78,.98),
-    makeFace('#14181f','#05070a',64,104,60,.18),
-    makeFace('#eef2f9','#2e3742',48,26,72,.88),
-    makeFace('#b9c2d2','#1a212b',96,54,66,.65)
+    makeFace('#3a424d','#22282f',64,104,60,.3),
+    makeFace('#ffffff','#66727f',48,26,82,.95),
+    makeFace('#dde4ee','#4c5764',96,54,76,.8)
   ]);
   tex.needsUpdate=true;
   if(THREE.sRGBEncoding)tex.encoding=THREE.sRGBEncoding;
   return tex;
 }
 var studioEnv=null;
+function isSilverColor(c,code){
+  var name=String((c&&c.name)||'');
+  if(/gold|copper|bronze/i.test(name))return false;
+  return /silver|chrome/i.test(name)||[82,83,189,383].indexOf(Number(code))>=0;
+}
 function isMetalColor(c,code){
   var name=String((c&&c.name)||'');
   if(/chrome|metal|gold|silver|pearl|copper|bronze/i.test(name))return true;
@@ -620,9 +625,10 @@ function init(scene,product){
     var key=inst.c+'_'+(c.alpha<255?'t':'o');
     if(!matCache[key]){
       var metal=isMetalColor(c,inst.c)&&!(c.alpha<255);
-      matCache[key]=new THREE.MeshStandardMaterial({color:c.hex,
-        roughness:metal?0.25:0.2,metalness:metal?0.9:0,
-        envMap:metal?studioEnv:null,envMapIntensity:metal?1.6:0,
+      var silver=metal&&isSilverColor(c,inst.c);
+      matCache[key]=new THREE.MeshStandardMaterial({color:silver?'#E9EDF1':c.hex,
+        roughness:silver?0.15:metal?0.25:0.2,metalness:metal?0.9:0,
+        envMap:metal?studioEnv:null,envMapIntensity:silver?2.3:metal?1.45:0,
         transparent:c.alpha<255,opacity:c.alpha<255?Math.max(0.25,c.alpha/255):1,side:THREE.DoubleSide});
     }
     var mesh=new THREE.Mesh(geo,matCache[key]);
