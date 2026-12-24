@@ -54,6 +54,16 @@ body[data-stage-bg=dark] .emptyStage{color:#9aa0a8}body[data-stage-bg=dark] .emp
 #projImgThumb{width:100%;height:110px;object-fit:contain;border-radius:12px;border:1px solid #e6e6e6;background:repeating-conic-gradient(#eee 0 25%,#fff 0 50%) 0 0/16px 16px}
 .scaleRow{display:flex;align-items:center;gap:10px;font-size:13px;color:#555}.scaleRow input{flex:1;padding:0}
 .btnRow{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+/* 项目模式贴纸图库 */
+.libGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;max-height:330px;overflow-y:auto;padding:2px}
+.libItem{border:2px solid #e6e6e6;border-radius:12px;padding:6px;background:#fff;cursor:pointer;text-align:center}
+.libItem:hover{border-color:#ffb59d}
+.libItem.on{border-color:#ff7549;box-shadow:0 0 0 2px rgba(255,117,73,.28);background:#fff7f3}
+.libItem img{width:100%;height:62px;object-fit:contain;display:block;border-radius:8px;background:repeating-conic-gradient(#eee 0 25%,#fff 0 50%) 0 0/14px 14px}
+.libItem span{display:block;font-size:11px;color:#777;line-height:1.35;margin-top:4px;word-break:break-all}
+.libItem b{color:#e05a1f;font-weight:700}
+.libItem{position:relative}.libDel{position:absolute;top:2px;right:2px;width:20px;height:20px;border:0;border-radius:50%;background:rgba(0,0,0,.45);color:#fff;font-size:13px;line-height:20px;cursor:pointer;padding:0}
+.libEmpty{grid-column:1/-1;border:1.5px dashed #d8dbe0;border-radius:12px;padding:16px 10px;text-align:center}
 details{font-size:12px;color:#888;line-height:1.6}details summary{cursor:pointer;color:#666;font-size:13px}
 /* 底部清单栏 */
 footer{flex:0 0 64px;display:flex;align-items:center;gap:14px;padding:0 16px;border-top:1px solid #e6e6e6;background:#fff;z-index:20}
@@ -97,11 +107,17 @@ body:not([data-mode=sheet]) .only-sheet{display:none!important}
    <p id="projSel">还没导入 IO。导入后在左边 3D 里点击要贴的零件。</p>
   </section>
   <section class="only-project">
-   <h2><i>2</i>贴纸图</h2>
-   <button class="btn" id="projImgBtn">上传贴纸图</button>
+   <h2><i>2</i>贴纸图库</h2>
+   <button class="btn primary" id="projSheetBtn">上传 AI 整版贴纸（按刀模自动裁切）</button>
+   <input type="file" id="projSheetFile" accept="image/*" multiple hidden>
+   <label>整版宽度 mm<input id="projSheetW" type="number" value="197.7" step="0.1"></label>
+   <p class="small">整版图拖到左边舞台也可以。橙色透明底和红刀模线自动去掉，逐张裁进图库。<b>点选一张，再点左边零件，直接贴上</b>（如 64680 大斜面，自动按面适配大小）。</p>
+   <div id="projLib" class="libGrid"><p class="small libEmpty">图库还空：上传 AI 整版贴纸图，自动裁切后出现在这里</p></div>
+   <button class="btn" id="projLibClear" style="display:none">清空图库</button>
+   <button class="btn" id="projImgBtn">或上传单张贴纸图</button>
    <input type="file" id="projImgFile" accept="image/*" hidden>
    <img id="projImgThumb" style="display:none">
-   <div class="scaleRow"><span>大小</span><input type="range" id="projScale" min="20" max="160" value="100"><span id="projScaleVal">100%</span></div>
+   <div class="scaleRow"><span>大小</span><input type="range" id="projScale" min="20" max="250" value="100"><span id="projScaleVal">100%</span></div>
    <button class="btn" id="projRotate">旋转 90°</button>
   </section>
   <section class="only-project">
@@ -231,8 +247,8 @@ function render(){
  $("status").textContent=items.length?`共 ${items.length} 张贴纸`:"";
 }
 // 按贴纸尺寸自动匹配底件：mm已知按8mm/格，圆形优先圆件，其余按长宽比+尺寸最接近的光面/面板
-function matchBase(wpx,hpx,sheetWpx,round){
- const sheetMm=parseFloat($("sheetW").value)||0;
+function matchBase(wpx,hpx,sheetWpx,round,sheetMmIn){
+ const sheetMm=(sheetMmIn!=null?sheetMmIn:parseFloat($("sheetW").value))||0;
  const mmW=sheetMm>0?wpx/sheetWpx*sheetMm:0, mmH=sheetMm>0?hpx/sheetWpx*sheetMm:0;
  const aspect=wpx/hpx;
  let best=null,bestScore=1e9;
@@ -253,40 +269,112 @@ function matchBase(wpx,hpx,sheetWpx,round){
  }
  return {base:best[0]+"tex.dat",label:best[1],mmW,mmH};
 }
-// 整版裁切：橙色透明底连通域
-async function cropSheet(file){
+// 整版裁切：橙色透明底连通域（优先）→ 红刀模线框 → 白底内容块，返回裁切清单
+function maskBoxes(mask,W,H,minW,minH,minFill){
+ const seen=new Uint8Array(W*H),boxes=[];
+ for(let s0=0;s0<W*H;s0++){
+  if(!mask[s0]||seen[s0])continue;
+  let minx=W,maxx=0,miny=H,maxy=0,area=0;const stack=[s0];seen[s0]=1;
+  while(stack.length){const cur=stack.pop(),x=cur%W,y=(cur/W)|0;area++;
+   if(x<minx)minx=x;if(x>maxx)maxx=x;if(y<miny)miny=y;if(y>maxy)maxy=y;
+   if(x>0&&mask[cur-1]&&!seen[cur-1]){seen[cur-1]=1;stack.push(cur-1)}
+   if(x<W-1&&mask[cur+1]&&!seen[cur+1]){seen[cur+1]=1;stack.push(cur+1)}
+   if(cur>=W&&mask[cur-W]&&!seen[cur-W]){seen[cur-W]=1;stack.push(cur-W)}
+   if(cur<W*H-W&&mask[cur+W]&&!seen[cur+W]){seen[cur+W]=1;stack.push(cur+W)}}
+  const w=maxx-minx+1,h=maxy-miny+1;
+  if(w>=minW&&h>=minH&&area>=minFill*w*h&&w<W*0.95&&h<H*0.95)boxes.push({minx,miny,w,h,area});
+ }
+ boxes.sort((a,b)=>a.miny-b.miny||a.minx-b.minx);
+ return boxes.filter(b=>!boxes.some(o=>o!==b&&o.area>b.area&&b.minx>=o.minx&&b.miny>=o.miny&&b.minx+b.w<=o.minx+o.w&&b.miny+b.h<=o.miny+o.h));
+}
+async function cropSheetCrops(file,sheetMm){
  const img=await createImageBitmap(file);
  const c=document.createElement("canvas");c.width=img.width;c.height=img.height;
  const ctx=c.getContext("2d",{willReadFrequently:true});ctx.drawImage(img,0,0);
- const d=ctx.getImageData(0,0,c.width,c.height),p=d.data,W=c.width,H=c.height;
+ const W=c.width,H=c.height,p=ctx.getImageData(0,0,W,H).data;
+ const isOrange=i=>p[i*4]>200&&p[i*4+1]>90&&p[i*4+1]<180&&p[i*4+2]<80;
+ const isRed=i=>p[i*4]>150&&p[i*4+1]<90&&p[i*4+2]<90;
+ const bgC=[0,1,2].map(k=>(p[k]+p[(W-1)*4+k]+p[(H-1)*W*4+k]+p[(W*H-1)*4+k])/4);
+ const isWhite=i=>Math.abs(p[i*4]-bgC[0])+Math.abs(p[i*4+1]-bgC[1])+Math.abs(p[i*4+2]-bgC[2])<36;
+ let boxes=[],mode="orange";
  const orange=new Uint8Array(W*H);
- for(let i=0;i<W*H;i++){const r=p[i*4],g=p[i*4+1],b=p[i*4+2];orange[i]=(r>200&&g>90&&g<180&&b<80)?1:0}
- const seen=new Uint8Array(W*H),boxes=[];
- for(let s=0;s<W*H;s++){
-  if(!orange[s]||seen[s])continue;
-  let minx=W,maxx=0,miny=H,maxy=0,area=0;const stack=[s];seen[s]=1;
-  while(stack.length){const cur=stack.pop(),x=cur%W,y=(cur/W)|0;area++;
-   if(x<minx)minx=x;if(x>maxx)maxx=x;if(y<miny)miny=y;if(y>maxy)maxy=y;
-   for(const n of[cur-1,cur+1,cur-W,cur+W]){if(n>=0&&n<W*H&&orange[n]&&!seen[n]&&Math.abs(n%W-x)<=1){seen[n]=1;stack.push(n)}}}
-  const w=maxx-minx+1,h=maxy-miny+1;
-  if(w>30&&h>20&&area>0.35*w*h&&w<W*0.9)boxes.push({minx,miny,w,h,area});
+ for(let i=0;i<W*H;i++)orange[i]=isOrange(i)?1:0;
+ boxes=maskBoxes(orange,W,H,30,20,0.35);
+ {let mergedO=true;
+  while(mergedO){mergedO=false;
+   for(let i=0;i<boxes.length&&!mergedO;i++)for(let j=i+1;j<boxes.length;j++){
+    const a=boxes[i],b=boxes[j];
+    const ix=Math.max(0,Math.min(a.minx+a.w,b.minx+b.w)-Math.max(a.minx,b.minx));
+    const iy=Math.max(0,Math.min(a.miny+a.h,b.miny+b.h)-Math.max(a.miny,b.miny));
+    if(ix*iy>0.18*Math.min(a.w*a.h,b.w*b.h)){
+     const minx=Math.min(a.minx,b.minx),miny=Math.min(a.miny,b.miny);
+     boxes[i]={minx,miny,w:Math.max(a.minx+a.w,b.minx+b.w)-minx,h:Math.max(a.miny+a.h,b.miny+b.h)-miny,area:a.area+b.area};
+     boxes.splice(j,1);mergedO=true;break;}}}
+  boxes.sort((a,b)=>a.miny-b.miny||a.minx-b.minx);}
+ let redBoxes=null;const hadOrange=boxes.length>0;
+ if(!boxes.length||boxes.length>45){
+  mode="red";const red=new Uint8Array(W*H);
+  for(let i=0;i<W*H;i++)red[i]=isRed(i)?1:0;
+  let rawR=maskBoxes(red,W,H,3,2,0.01),gapR=Math.max(16,Math.round(W*0.02)),mergedR=true;
+  while(mergedR){mergedR=false;
+   for(let i=0;i<rawR.length&&!mergedR;i++)for(let j=i+1;j<rawR.length;j++){
+    const a=rawR[i],b=rawR[j];
+    if(a.minx-gapR<b.minx+b.w&&b.minx-gapR<a.minx+a.w&&a.miny-gapR<b.miny+b.h&&b.miny-gapR<a.miny+a.h){
+     const minx=Math.min(a.minx,b.minx),miny=Math.min(a.miny,b.miny);
+     rawR[i]={minx,miny,w:Math.max(a.minx+a.w,b.minx+b.w)-minx,h:Math.max(a.miny+a.h,b.miny+b.h)-miny,area:a.area+b.area};
+     rawR.splice(j,1);mergedR=true;break;}}}
+  redBoxes=rawR.filter(b=>b.w>=30&&b.h>=20).sort((a,b)=>a.miny-b.miny||a.minx-b.minx);
+  boxes=redBoxes;
  }
- boxes.sort((a,b)=>a.miny-b.miny||a.minx-b.minx);
- const kept=boxes.filter(b=>!boxes.some(o=>o!==b&&o.area>b.area&&b.minx>=o.minx&&b.miny>=o.miny&&b.minx+b.w<=o.minx+o.w&&b.miny+b.h<=o.miny+o.h));
- for(let i=0;i<kept.length;i++){const b=kept[i];
-  const cc=document.createElement("canvas");cc.width=b.w;cc.height=b.h;const cx=cc.getContext("2d");
+ if(redBoxes){
+  mode="content";const content=new Uint8Array(W*H);
+  const solidRed=i=>isRed(i)&&i+2<W*H&&isRed(i+2)&&i+2*W<W*H&&isRed(i+2*W);
+  for(let i=0;i<W*H;i++)content[i]=(p[i*4+3]>10&&!isWhite(i)&&!isOrange(i)&&(!isRed(i)||solidRed(i)))?1:0;
+  let raw=maskBoxes(content,W,H,8,8,0.02),gap=Math.max(12,Math.round(W*0.012)),merged=true;
+  while(merged){merged=false;
+   for(let i=0;i<raw.length&&!merged;i++)for(let j=i+1;j<raw.length;j++){
+    const a=raw[i],b=raw[j];
+    if(a.minx-gap<b.minx+b.w&&b.minx-gap<a.minx+a.w&&a.miny-gap<b.miny+b.h&&b.miny-gap<a.miny+a.h){
+     const minx=Math.min(a.minx,b.minx),miny=Math.min(a.miny,b.miny);
+     raw[i]={minx,miny,w:Math.max(a.minx+a.w,b.minx+b.w)-minx,h:Math.max(a.miny+a.h,b.miny+b.h)-miny,area:a.area+b.area};
+     raw.splice(j,1);merged=true;break;}}}
+  const contentBoxes=raw.filter(b=>b.w>=30&&b.h>=20).sort((a,b)=>a.miny-b.miny||a.minx-b.minx);
+  const areaOf=bs=>bs.reduce((t,b)=>t+b.w*b.h,0);
+  if(hadOrange&&redBoxes.length>=2){boxes=redBoxes;mode="red";}
+  else if(contentBoxes.length>=2&&(redBoxes.length<contentBoxes.length||areaOf(redBoxes)>2.2*areaOf(contentBoxes))){
+   boxes=contentBoxes;mode="content";
+  }else if(!redBoxes.length&&contentBoxes.length){boxes=contentBoxes;mode="content";}
+ }
+ const crops=[];
+ for(let i=0;i<boxes.length;i++){const b=boxes[i];
   const sub=ctx.getImageData(b.minx,b.miny,b.w,b.h),sp=sub.data;
-  for(let j=0;j<b.w*b.h;j++){const r=sp[j*4],g=sp[j*4+1],bl=sp[j*4+2];
-   if((r>200&&g>90&&g<180&&bl<80)||(r>150&&g<90&&bl<90))sp[j*4+3]=0}
-  cx.putImageData(sub,0,0);
+  for(let j=0;j<b.w*b.h;j++){
+   const r=sp[j*4],g=sp[j*4+1],bl=sp[j*4+2],px=j%b.w,py=(j/b.w)|0;
+   const orangePx=r>200&&g>90&&g<180&&bl<80,redPx=r>150&&g<90&&bl<90,whitePx=r>244&&g>244&&bl>244;
+   const redLine=redPx&&(mode=="orange"||(mode=="red"&&(px<4||py<4||px>=b.w-4||py>=b.h-4)));
+   if(orangePx||redLine)sp[j*4+3]=0;
+  }
+  let x0=b.w,x1=-1,y0=b.h,y1=-1;
+  for(let y=0;y<b.h;y++)for(let x=0;x<b.w;x++)if(sp[(y*b.w+x)*4+3]>10){
+   if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;}
+  if(x1<0)continue;
+  const cw=x1-x0+1,ch=y1-y0+1,cc=document.createElement("canvas");cc.width=cw;cc.height=ch;
+  const cx2=cc.getContext("2d"),out=cx2.createImageData(cw,ch);
+  for(let y=0;y<ch;y++)out.data.set(sp.subarray(((y+y0)*b.w+x0)*4,((y+y0)*b.w+x0+cw)*4),y*cw*4);
+  cx2.putImageData(out,0,0);
   const blob=await new Promise(r=>cc.toBlob(r,"image/png"));
-  // 圆形判断：四角透明且长宽接近
-  const cornerA=[0,b.w-1,(b.h-1)*b.w,b.w*b.h-1].map(j=>sp[j*4+3]);
-  const round=Math.abs(b.w-b.h)/Math.max(b.w,b.h)<0.15&&cornerA.filter(a=>a==0).length>=3;
-  const m=matchBase(b.w,b.h,W,round);
-  items.push({blob,name:"sheet-"+String(i+1).padStart(2,"0"),base:m.base,match:`自动匹配 ${m.label}${m.mmW?` · ${m.mmW.toFixed(1)}×${m.mmH.toFixed(1)}mm`:""}`});
+  const cornerA=[0,cw-1,(ch-1)*cw,cw*ch-1].map(j=>out.data[j*4+3]);
+  const round=Math.abs(cw-ch)/Math.max(cw,ch)<0.15&&cornerA.filter(a=>a==0).length>=3;
+  const m=matchBase(cw,ch,W,round,sheetMm);
+  crops.push({blob,w:cw,h:ch,round,base:m.base,mmW:m.mmW,mmH:m.mmH,
+   match:`自动匹配 ${m.label}${m.mmW?` · ${m.mmW.toFixed(1)}×${m.mmH.toFixed(1)}mm`:""}`});
  }
- $("status").textContent=`整版裁切 ${kept.length} 张`;
+ return crops;
+}
+async function cropSheet(file){
+ const crops=await cropSheetCrops(file,parseFloat($("sheetW").value)||0);
+ crops.forEach((cr,i)=>items.push({blob:cr.blob,name:"sheet-"+String(i+1).padStart(2,"0"),base:cr.base,match:cr.match}));
+ $("status").textContent=crops.length?`整版裁切 ${crops.length} 张`:"没识别到刀模：请确认橙色透明底或红刀模线，或先导出 PNG";
 }
 function b64(buf){let s="";const u=new Uint8Array(buf);for(let i=0;i<u.length;i+=8192)s+=String.fromCharCode(...u.subarray(i,i+8192));return btoa(s)}
 function unb64(s){const bin=atob(s),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return u}
@@ -365,6 +453,7 @@ $("pack").onclick=async()=>{
 <script>
 /* ===== 项目模式：导入 IO → 点选零件 → 贴纸贴到对应面 → 三件套 ===== */
 let projCrossMode=false,projCross=[];
+let projLib=[],projLibSel=-1,projLibArmed=false;
 let projLibs=null,projScene=null,projCam=null,projRenderer=null,projGroup=null,projItems=[],projData=null,projSel=null,projFace=null,projPreview=null,projImg=null;
 let projOrbit={az:-0.66,pol:1.08,dist:900,tx:0,ty:0,tz:0},projRadius=300,projScale=100,projRot=0;
 function loadScript(src){return new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=()=>rej(new Error('加载失败 '+src));document.head.appendChild(s)})}
@@ -555,7 +644,7 @@ function projPick(cx,cy){
  const hit=hits[0],it=hit.object.userData.item;
  projSel=it;projRot=0;
  // 世界 → 零件本地 mp 坐标 → LDraw 坐标 (x,-y,-z)
- const inv=new THREE.Matrix4().copy(it.mesh.matrixWorld).invert();
+ const inv=(function(m){var inv=new THREE.Matrix4();return inv.invert?inv.copy(m).invert():inv.getInverse(m)})(it.mesh.matrixWorld);
  const lp=hit.point.clone().applyMatrix4(inv);
  const nm=new THREE.Matrix3().getNormalMatrix(inv);
  let ln=hit.face?hit.face.normal.clone().applyMatrix3(nm).normalize():new THREE.Vector3(0,1,0);
@@ -599,8 +688,9 @@ function projPick(cx,cy){
  }
  projItems.forEach(x=>{if(x.mesh.material.emissive)x.mesh.material.emissive.setHex(0x000000)});
  if(it.mesh.material.emissive)it.mesh.material.emissive.setHex(0x442200);
- $('projSel').innerHTML='已选零件 <b>'+it.pn+'</b> · '+faceName+' · 面约 '+(projFace.faceW*0.4).toFixed(1)+'×'+(projFace.faceH*0.4).toFixed(1)+'mm。上传贴纸图自动贴到这个面。';
+ $('projSel').innerHTML='已选零件 <b>'+it.pn+'</b> · '+faceName+' · 面约 '+(projFace.faceW*0.4).toFixed(1)+'×'+(projFace.faceH*0.4).toFixed(1)+'mm。'+(projLibArmed?'图库贴纸直接贴上…':'从图库点选一张贴纸，或上传单张图。');
  projUpdatePreview();
+ if(projLibArmed&&projImg&&projImg.libIndex!=null){projLibArmed=false;projApplySticker();}
 }
 function projStickerSize(){
  if(!projFace)return[10,10];
@@ -667,6 +757,7 @@ async function projApplySticker(){
     const out=projTexDat(name);
     projSel=keepSel;projFace=keepFace;projScale=keepScale;projRot=keepRot;projImg=keepImg;return out;}}};
  items.push(item);render();
+ if(img.libIndex!=null&&projLib[img.libIndex]){projLib[img.libIndex].used=(projLib[img.libIndex].used||0)+1;renderProjLib();}
  projStatus('已贴到 '+sel.pn+' '+face.faceName+'，共 '+items.length+' 张。继续点别的零件贴，或打包下载。');
 }
 
@@ -712,7 +803,7 @@ function projCrossPreview(){
  const comb=projCrossCombined();if(!comb)return;
  const anchor=projCross[0];
  // world center -> anchor local mp coords
- const inv=new THREE.Matrix4().copy(anchor.it.mesh.matrixWorld).invert();
+ const inv=(function(m){var inv=new THREE.Matrix4();return inv.invert?inv.copy(m).invert():inv.getInverse(m)})(anchor.it.mesh.matrixWorld);
  const cLocal=new THREE.Vector3(...comb.center).applyMatrix4(inv);
  const tex=new THREE.Texture(projImg.img);tex.needsUpdate=true;if(THREE.sRGBEncoding)tex.encoding=THREE.sRGBEncoding;
  const face=anchor.face;
@@ -730,7 +821,7 @@ async function projCrossApply(){
  const comb=projCrossCombined();if(!comb)return;
  const anchor=projCross[0],sel=anchor.it;
  // combined center world -> anchor local LDraw coords
- const inv=new THREE.Matrix4().copy(sel.mesh.matrixWorld).invert();
+ const inv=(function(m){var inv=new THREE.Matrix4();return inv.invert?inv.copy(m).invert():inv.getInverse(m)})(sel.mesh.matrixWorld);
  const cLocal=new THREE.Vector3(...comb.center).applyMatrix4(inv);
  const savedFace=JSON.parse(JSON.stringify(anchor.face));
  savedFace.center=[cLocal.x,-cLocal.y,-cLocal.z];
@@ -749,6 +840,49 @@ async function projCrossApply(){
  render();
  projStatus('跨件整张覆盖完成：一张贴纸盖住 '+projCross.length+' 个零件缝隙，不切分。共 '+items.length+' 张，打包下载三件套。');
 }
+function renderProjLib(){
+ const el=$('projLib');
+ $('projLibClear').style.display=projLib.length?'':'none';
+ if(!projLib.length){el.innerHTML='<p class="small libEmpty">图库还空：上传 AI 整版贴纸图，自动裁切后出现在这里</p>';return}
+ el.innerHTML=projLib.map((it,i)=>'<div class="libItem'+(i===projLibSel?' on':'')+'" title="'+it.name+' · '+it.match+'" onclick="projLibPick('+i+')">'
+  +'<button class="libDel" title="删掉这张" onclick="event.stopPropagation();projLibDel('+i+')">×</button><img src="'+it.url+'"><span>'+(i+1)+' · '+(it.mmW?it.mmW.toFixed(0)+'×'+it.mmH.toFixed(0)+'mm':it.w+'×'+it.h)
+  +(it.used?' · <b>已贴×'+it.used+'</b>':'')+'</span></div>').join('');
+}
+async function projSheetImport(files){
+ const imgs=[...files].filter(f=>f.type.startsWith('image/'));
+ if(!imgs.length){projStatus('拖入/选择的是贴纸图片吗？');return}
+ projStatus('正在按刀模裁切整版贴纸…');
+ let added=0;
+ for(const f of imgs){
+  try{
+   const crops=await cropSheetCrops(f,parseFloat($('projSheetW').value)||0);
+   const base=f.name.replace(/\.[^.]+$/,'');
+   crops.forEach((cr,i)=>{projLib.push({...cr,name:base+'-'+String(i+1).padStart(2,'0'),url:URL.createObjectURL(cr.blob),used:0});added++;});
+  }catch(e){projStatus('裁切失败 '+f.name+'：'+(e.message||e));}
+ }
+ renderProjLib();
+ projStatus(added?('整版裁切 '+added+' 张进图库（共 '+projLib.length+' 张）。点选一张，再点左边零件，直接贴上。')
+  :'没识别到刀模：请确认整版图有橙色透明底或红刀模线（AI/PDF 请先导出 PNG）');
+}
+function projLibPick(i){
+ const it=projLib[i];if(!it)return;
+ projLibSel=i;projLibArmed=true;projRot=0;renderProjLib();
+ const img=new Image();
+ img.onload=async()=>{
+  projImg={blob:it.blob,name:it.name,img,w:img.naturalWidth,h:img.naturalHeight,libIndex:i,mmW:it.mmW,mmH:it.mmH};
+  $('projImgThumb').src=it.url;$('projImgThumb').style.display='inline-block';
+  if(projCrossMode){projCrossPreview();
+   projStatus('已选图库第 '+(i+1)+' 张。跨件模式：点选多个零件后点「跨件整张覆盖所选零件」');}
+  else if(projSel&&projFace){projUpdatePreview();projLibArmed=false;await projApplySticker();}
+  else projStatus('已选图库第 '+(i+1)+' 张（'+(it.mmW?it.mmW.toFixed(1)+'×'+it.mmH.toFixed(1)+'mm · ':'')+it.match.replace('自动匹配 ','')+'）。点左边要贴的零件，直接贴上。');
+ };
+ img.src=it.url;
+}
+function projLibDel(i){const it=projLib[i];if(!it)return;URL.revokeObjectURL(it.url);projLib.splice(i,1);
+ if(projLibSel===i){projLibSel=-1;projLibArmed=false}else if(projLibSel>i)projLibSel--;renderProjLib();}
+$('projSheetBtn').onclick=()=>$('projSheetFile').click();
+$('projSheetFile').onchange=e=>{projSheetImport(e.target.files);e.target.value='';};
+$('projLibClear').onclick=()=>{projLib.forEach(it=>URL.revokeObjectURL(it.url));projLib=[];projLibSel=-1;projLibArmed=false;renderProjLib();projStatus('图库已清空');};
 $('projCrossToggle').onclick=()=>{projCrossMode=!projCrossMode;
  $('projCrossToggle').textContent='跨件模式：'+(projCrossMode?'开（点零件多选）':'关');
  $('projCrossToggle').classList.toggle('on',projCrossMode);
@@ -762,11 +896,15 @@ $('projDrop').onclick=()=>$('projIoFile').click();
 $('projDrop').ondragover=e=>{e.preventDefault();$('projDrop').classList.add('over')};
 $('projDrop').ondragleave=()=>$('projDrop').classList.remove('over');
 $('projDrop').ondrop=e=>{e.preventDefault();$('projDrop').classList.remove('over');
- const f=[...e.dataTransfer.files].find(f=>/\.io$/i.test(f.name));if(f)projImportIo(f);else projStatus('拖入的是 .io 文件吗？')};
+ const fs=[...e.dataTransfer.files],f=fs.find(f=>/\.io$/i.test(f.name));
+ if(f)projImportIo(f);
+ else if(fs.some(f=>f.type.startsWith('image/')))projSheetImport(fs);
+ else projStatus('拖入 .io 项目，或 AI 整版贴纸图')};
 $('projIoFile').onchange=e=>{if(e.target.files[0])projImportIo(e.target.files[0])};
 $('projImgBtn').onclick=()=>$('projImgFile').click();
 $('projImgFile').onchange=async e=>{
  const f=e.target.files[0];if(!f)return;
+ projLibSel=-1;projLibArmed=false;renderProjLib();
  const url=URL.createObjectURL(f),img=new Image();
  img.onload=()=>{projImg={blob:f,name:f.name.replace(/\.[^.]+$/,''),img,w:img.naturalWidth,h:img.naturalHeight};
   $('projImgThumb').src=url;$('projImgThumb').style.display='inline-block';
