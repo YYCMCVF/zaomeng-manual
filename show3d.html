@@ -646,12 +646,12 @@ function createStudioEnv(){
     return c;
   }
   var tex=new THREE.CubeTexture([
-    makeFace('#ffffff','#2e2e2e',40,22,80,.85),
-    makeFace('#f2f2f2','#242424',92,40,74,.7),
+    makeFace('#ffffff','#707070',40,22,80,.85),
+    makeFace('#f2f2f2','#646464',92,40,74,.7),
     makeFace('#ffffff','#d9d9d9',64,34,78,.9),
-    makeFace('#555555','#333333',64,104,60,.25),
-    makeFace('#ffffff','#3a3a3a',48,26,82,.85),
-    makeFace('#f5f5f5','#2a2a2a',96,54,76,.7)
+    makeFace('#909090','#747474',64,104,60,.25),
+    makeFace('#ffffff','#7a7a7a',48,26,82,.85),
+    makeFace('#f5f5f5','#6a6a6a',96,54,76,.7)
   ]);
   tex.needsUpdate=true;
   if(THREE.sRGBEncoding)tex.encoding=THREE.sRGBEncoding;
@@ -723,7 +723,7 @@ function init(scene,product){
       var gold=metal&&isGoldColor(c,inst.c);
       var black=!metal&&/^black$/i.test(String(c.name||''));
       matCache[key]=new THREE.MeshStandardMaterial({color:silver?'#C9CDD2':gold?'#C9971F':black?'#101012':c.hex,
-        roughness:silver?0.08:gold?0.14:metal?0.16:black?0.18:hose?0.68:0.28,metalness:metal?1.0:0,
+        roughness:silver?0.08:gold?0.14:metal?0.16:black?0.18:hose?0.68:0.28,metalness:metal?0.92:0,
         envMap:(metal||black||hose)?studioEnv:null,envMapIntensity:silver?1.9:gold?1.6:metal?1.45:black?0.6:hose?0.28:0,
         transparent:c.alpha<255,opacity:c.alpha<255?Math.max(0.25,c.alpha/255):1,side:hose?THREE.DoubleSide:THREE.FrontSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1});
     }
