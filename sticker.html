@@ -480,8 +480,9 @@ function stripBlackWhiteRings(cc){
   const w=cc.width,h=cc.height;if(w<8||h<8)return cc;
   const cx=cc.getContext('2d',{willReadFrequently:true});
   const im=cx.getImageData(0,0,w,h),sp=im.data;
-  const neutral=j=>{const r=sp[j*4],g=sp[j*4+1],b=sp[j*4+2];
-   return Math.max(r,g,b)-Math.min(r,g,b)<20;};
+  const neutral=j=>{const r=sp[j*4],g=sp[j*4+1],b=sp[j*4+2],v=(r+g+b)/3;
+   // 只去黑圈/白圈/整版灰底(96灰)；灰色图案(如GT 119灰)不是圈，保留
+   return Math.max(r,g,b)-Math.min(r,g,b)<16&&(v<70||v>195||(v>84&&v<108));};
   const maxDepth=Math.max(4,Math.round(Math.min(w,h)*0.10));
   const dist=new Int32Array(w*h).fill(-1),queue=[];
   const seed=(x,y)=>{const j=y*w+x;
@@ -633,8 +634,10 @@ async function cropByRedFrames(ctx,W,H,sheetMm,dieCtx){
   const fringe=dilateMask(frame,w,h,2);
   // 透明底变白修复：刀模内与边界连通的白色/橙色底是透明膜底色，一律转透明；
   // 被图案包住的白色（白墨尾灯、白色数字）不连通边界，保留。
-  const bgLike=j=>{const r=sp[j*4],g=sp[j*4+1],bl=sp[j*4+2];
-   return sp[j*4+3]<10||(r>242&&g>242&&bl>242)||(orangeBg&&r>235&&g>95&&g<160&&bl<85);};
+  const bgLike=j=>{const r=sp[j*4],g=sp[j*4+1],bl=sp[j*4+2],v=(r+g+bl)/3;
+   // 白底/橙底/整版灰底(96灰=透明膜表示)都是底色；图案灰(如119灰)不在此范围
+   return sp[j*4+3]<10||(r>242&&g>242&&bl>242)||(orangeBg&&r>235&&g>95&&g<160&&bl<85)
+    ||(Math.max(r,g,bl)-Math.min(r,g,bl)<14&&v>82&&v<110);};
   const bgFlood=new Uint8Array(w*h),bstack=[];
   const bpush=(x,y)=>{const j=y*w+x;if(!bgFlood[j]&&!exterior[j]&&!frame[j]&&bgLike(j)){bgFlood[j]=1;bstack.push(j);}};
   for(let y=0;y<h;y++)for(let x=0;x<w;x++)
@@ -652,7 +655,8 @@ async function cropByRedFrames(ctx,W,H,sheetMm,dieCtx){
    const near=dilateMask(gone,w,h,1);
    for(let j=0;j<w*h;j++){
     const r=sp[j*4],g=sp[j*4+1],bl=sp[j*4+2];
-    if(near[j]&&orangeBg&&r>170&&g>60&&g<200&&bl<120&&(r-g)>45)sp[j*4+3]=0;
+    if(near[j]&&((orangeBg&&r>170&&g>60&&g<200&&bl<120&&(r-g)>45)
+      ||(Math.max(r,g,bl)-Math.min(r,g,bl)<14&&(r+g+bl)/3>82&&(r+g+bl)/3<110)))sp[j*4+3]=0;
    }}
   const cw=w-2*inset,ch=h-2*inset;
   const cc=document.createElement('canvas');cc.width=cw;cc.height=ch;
@@ -721,7 +725,9 @@ async function cropSheetCropsLegacy(file,sheetMm){
  if(redBoxes){
   mode="content";const content=new Uint8Array(W*H);
   const solidRed=i=>isRed(i)&&i+2<W*H&&isRed(i+2)&&i+2*W<W*H&&isRed(i+2*W);
-  for(let i=0;i<W*H;i++)content[i]=(p[i*4+3]>10&&!isWhite(i)&&!isOrange(i)&&(!isRed(i)||solidRed(i)))?1:0;
+  const isGreyBg=i=>{const r=p[i*4],g=p[i*4+1],bl=p[i*4+2],v=(r+g+bl)/3;
+   return Math.max(r,g,bl)-Math.min(r,g,bl)<14&&v>82&&v<110;};
+  for(let i=0;i<W*H;i++)content[i]=(p[i*4+3]>10&&!isWhite(i)&&!isOrange(i)&&!isGreyBg(i)&&(!isRed(i)||solidRed(i)))?1:0;
   let raw=maskBoxes(content,W,H,8,8,0.02),gap=Math.max(12,Math.round(W*0.012)),merged=true;
   while(merged){merged=false;
    for(let i=0;i<raw.length&&!merged;i++)for(let j=i+1;j<raw.length;j++){
@@ -748,7 +754,8 @@ async function cropSheetCropsLegacy(file,sheetMm){
   }
   // 与裁切边界连通的白色底转透明（透明膜），包住的白墨保留
   {const W2=b.w,H2=b.h,bg=new Uint8Array(W2*H2),st=[];
-   const like=j=>sp[j*4+3]<10||(sp[j*4]>242&&sp[j*4+1]>242&&sp[j*4+2]>242);
+   const like=j=>{const r=sp[j*4],g=sp[j*4+1],bl=sp[j*4+2],v=(r+g+bl)/3;
+    return sp[j*4+3]<10||(r>242&&g>242&&bl>242)||(Math.max(r,g,bl)-Math.min(r,g,bl)<14&&v>82&&v<110);};
    const push=(x,y)=>{const j=y*W2+x;if(!bg[j]&&like(j)){bg[j]=1;st.push(j);}};
    for(let x=0;x<W2;x++){push(x,0);push(x,H2-1);}
    for(let y=0;y<H2;y++){push(0,y);push(W2-1,y);}
@@ -1658,8 +1665,10 @@ async function transparentBgBlob(file){
   const c=document.createElement('canvas');c.width=bmp.width;c.height=bmp.height;
   const cx=c.getContext('2d',{willReadFrequently:true});cx.drawImage(bmp,0,0);
   const W=c.width,H=c.height,im=cx.getImageData(0,0,W,H),sp=im.data;
-  const like=j=>sp[j*4+3]<10||(sp[j*4]>242&&sp[j*4+1]>242&&sp[j*4+2]>242)
-    ||(sp[j*4]>235&&sp[j*4+1]>95&&sp[j*4+1]<160&&sp[j*4+2]<85);
+  const like=j=>{const r=sp[j*4],g=sp[j*4+1],bl=sp[j*4+2],v=(r+g+bl)/3;
+   return sp[j*4+3]<10||(r>242&&g>242&&bl>242)
+    ||(r>235&&g>95&&g<160&&bl<85)
+    ||(Math.max(r,g,bl)-Math.min(r,g,bl)<14&&v>82&&v<110);};
   const bg=new Uint8Array(W*H),st=[];
   const push=(x,y)=>{const j=y*W+x;if(!bg[j]&&like(j)){bg[j]=1;st.push(j);}};
   for(let x=0;x<W;x++){push(x,0);push(x,H-1);}
@@ -1767,7 +1776,11 @@ function peInit(){
  (function loop(){requestAnimationFrame(loop);if(peOpen&&peRenderer)peRenderer.render(peScene,peCam);})();
 }
 function peResize(){if(!peRenderer||!peOpen)return;const c=$('peCanvas'),w=c.clientWidth,h=c.clientHeight;
- if(!w||!h)return;peRenderer.setSize(w,h,false);peCam.aspect=w/h;peCam.updateProjectionMatrix();peUpdateCam();}
+ if(!w||!h)return;peRenderer.setSize(w,h,false);peCam.aspect=w/h;peCam.updateProjectionMatrix();
+ const vfov=peCam.fov*Math.PI/180,hfov=2*Math.atan(Math.tan(vfov/2)*peCam.aspect);
+ const fitDist=peRadius/Math.sin(Math.min(vfov,hfov)/2)*1.12;
+ if(peOrbit.dist<fitDist)peOrbit.dist=fitDist;
+ peUpdateCam();}
 function peUpdateCam(){if(!peCam)return;const o=peOrbit,sp=Math.sin(o.pol);
  peCam.position.set(o.tx+o.dist*sp*Math.sin(o.az),o.ty+o.dist*Math.cos(o.pol),o.tz+o.dist*sp*Math.cos(o.az));
  peCam.lookAt(o.tx,o.ty,o.tz);}
@@ -1816,11 +1829,12 @@ function peOpenEditor(){
  pePreview=null;
  peScene.background=new THREE.Color(document.body.dataset.stageBg==='dark'?0x3a3d42:0xffffff);
  const mat=projSel.mesh.material.clone();
+ mat.side=THREE.DoubleSide; // 零件完整显示：背面/内侧面不缺
  if(mat.emissive)mat.emissive.setHex(0x000000);
  peMesh=new THREE.Mesh(projSel.mesh.geometry,mat);
  peGroup.add(peMesh);
  if(projSel.edge){
-  const em=projSel.edge.material.clone();
+  const em=projSel.edge.material.clone();em.opacity=Math.max(em.opacity||0,0.55);
   peMesh.add(new THREE.LineSegments(projSel.edge.geometry,em));
  }
  const part=projSel.part;
@@ -1846,12 +1860,16 @@ function peOpenEditor(){
  const n=projFace.n,nMp=[n[0],-n[1],-n[2]];
  let pol=Math.acos(Math.max(-1,Math.min(1,nMp[1])));
  pol=Math.max(0.45,Math.min(2.4,pol));
- peOrbit={az:Math.atan2(nMp[0],nMp[2]),pol,dist:peRadius*3.4,tx:center.x,ty:center.y,tz:center.z};
+ // 完整适配：按画布宽高比算距离，零件整件进画面不裁切
+ const pc=$('peCanvas'),aspect=(pc.clientWidth||800)/Math.max(1,pc.clientHeight||600);
+ const vfov=peCam.fov*Math.PI/180,hfov=2*Math.atan(Math.tan(vfov/2)*aspect);
+ const fitDist=peRadius/Math.sin(Math.min(vfov,hfov)/2)*1.12;
+ peOrbit={az:Math.atan2(nMp[0],nMp[2]),pol,dist:Math.max(peRadius*2.2,fitDist),tx:center.x,ty:center.y,tz:center.z};
  peOpen=true;
  $('partEditor').classList.add('open');
  peStatus(projImg?'贴纸已贴合这个面：拖动微调，贴好确认返回模型':'在右边图库选一张透明贴纸，贴到这个面');
  peSyncControls();peSyncPreview();
- requestAnimationFrame(peResize);
+ requestAnimationFrame(()=>{peResize();setTimeout(peResize,60);});
 }
 function peClose(confirmed){
  if(!peOpen)return;
