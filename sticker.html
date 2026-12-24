@@ -2,91 +2,133 @@
 <html lang="zh"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>积木贴纸批量工具 · 造梦</title>
 <style>
-*{box-sizing:border-box}html,body{width:100%;height:100%}body{font-family:system-ui,"Microsoft YaHei",sans-serif;background:#0f1115;color:#eee;margin:0;padding:0;overflow-x:hidden}
-.wrap{width:100%;max-width:none;margin:0;padding:12px 16px}h1{font-size:22px;margin:2px 0}p{color:#aab;line-height:1.5;margin:6px 0}
-.card{background:#1a1e26;border:1px solid #2b3140;border-radius:14px;padding:14px;margin:10px 0;width:100%}
-.tabs button,.btn{background:#262c38;color:#eee;border:1px solid #3a4256;border-radius:10px;padding:10px 16px;font-size:15px;cursor:pointer;margin:4px}
-.tabs button.on,.btn.primary{background:#ff7a1a;border-color:#ff7a1a;color:#fff;font-weight:700}
-#drop{border:2px dashed #556;padding:36px;text-align:center;border-radius:12px;color:#cdd;cursor:pointer}
-#drop.over{border-color:#ff7a1a;background:#241a12}
-select,input{background:#11141a;color:#eee;border:1px solid #3a4256;border-radius:8px;padding:9px;font-size:15px}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;margin-top:12px}
-.item{background:#11141a;border:1px solid #2b3140;border-radius:10px;padding:8px;text-align:center}
-.item img{max-width:100%;height:90px;object-fit:contain;background:repeating-conic-gradient(#333 0 25%,#222 0 50%) 0 0/16px 16px;border-radius:6px}
-.item input{width:100%;margin:6px 0 4px;font-size:13px;padding:6px}.item select{width:100%;font-size:13px;padding:6px}
-.small{font-size:13px;color:#99a}#projDrop{border:2px dashed #556;padding:22px;text-align:center;border-radius:12px;color:#cdd;cursor:pointer}#projDrop.over{border-color:#ff7a1a;background:#241a12}#projCanvas{width:100%;height:calc(100vh - 150px);min-height:560px;display:block;background:#fff;border-radius:12px;touch-action:none}.match{font-size:12px;color:#ffb26b;margin-top:4px}.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.projLayout{position:relative;display:block;width:100%}.projSide{position:absolute;top:24px;right:16px;width:320px;max-width:calc(100% - 32px);max-height:calc(100vh - 190px);overflow:auto;background:rgba(17,20,26,.94);border:1px solid #2b3140;border-radius:12px;padding:14px;box-shadow:0 8px 32px rgba(0,0,0,.45);z-index:5}.projSide .row{flex-direction:column;align-items:stretch}.projSide .btn{width:100%}@media(max-width:900px){.projSide{position:static;width:100%;max-height:none;margin-top:12px}#projCanvas{height:62vh;min-height:420px}.wrap{padding:10px}}
-
-/* show3d-style fullscreen studio layout */
-html,body{height:100%;width:100%}
-body{background:#ffffff;color:#222;overflow:hidden;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
-.wrap{height:100vh;height:100dvh;width:100%;max-width:none;margin:0;padding:0;display:flex;flex-direction:column;background:#fff}
-.wrap>h1{font-size:20px;letter-spacing:.02em;margin:0;padding:14px 16px 2px;color:#222}
-.wrap>p{font-size:12px;color:#666;margin:0;padding:0 16px 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.card{flex:1;min-height:0;width:100%;margin:0;padding:6px 16px 12px;background:#fff;border:none;border-radius:0;display:flex;flex-direction:column}
-.tabs{display:flex;gap:8px;flex-wrap:wrap}
-.tabs button,.btn{border-radius:999px;border:1px solid rgba(0,0,0,.2);background:rgba(255,255,255,.85);color:#222;padding:9px 14px;font-size:13px;backdrop-filter:blur(10px)}
-.tabs button.on,.btn.primary{background:#ff7549;border-color:#ff7549;color:#fff;font-weight:700}
-select,input{background:#fff;color:#222;border:1px solid rgba(0,0,0,.2);border-radius:999px;padding:8px 12px;font-size:13px}
-.card>.row{margin:8px 0!important}
-.small{color:#777}
-#drop{border:2px dashed #bbb;color:#555;background:#fafafa}
-#drop.over,#projDrop.over{border-color:#ff7549;background:#fff3ec}
-.grid{flex:1;min-height:0;overflow:auto;align-content:start}
-.item{background:#fff;border-color:#e3e3e3;color:#222}
-#projectPanel{flex:1;min-height:0;display:flex;flex-direction:column}
-#projectPanel>p{margin:2px 0 8px}
-#projDrop{border:2px dashed #bbb;color:#555;background:rgba(255,255,255,.85);padding:12px;border-radius:999px}
-.projLayout{position:relative;flex:1;min-height:0;width:100%;display:block;margin-top:10px}
-#projCanvas{position:absolute;inset:0;width:100%;height:100%;min-height:0;margin:0!important;background:#ffffff;border-radius:16px;touch-action:none;cursor:grab}
+*{box-sizing:border-box}html,body{height:100%}body{margin:0;font-family:-apple-system,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;background:#fff;color:#1c1e21;overflow:hidden;display:flex;flex-direction:column;height:100dvh}
+/* 顶部栏 */
+header{flex:0 0 58px;display:flex;align-items:center;gap:18px;padding:0 16px;border-bottom:1px solid #e6e6e6;background:#fff;z-index:20}
+.brand{min-width:0}.brand h1{font-size:18px;margin:0;line-height:1.15;white-space:nowrap}.brand p{margin:1px 0 0;font-size:11px;color:#888;white-space:nowrap}
+.tabs{margin:0 auto;display:flex;background:#f1f2f4;border-radius:999px;padding:4px;gap:2px}
+.tabs button{border:0;background:transparent;color:#444;border-radius:999px;padding:8px 18px;font-size:14px;cursor:pointer;white-space:nowrap}
+.tabs button.on{background:#ff7549;color:#fff;font-weight:700;box-shadow:0 2px 8px rgba(255,117,73,.35)}
+.headHint{font-size:12px;color:#999;white-space:nowrap}
+/* 主区：舞台 + 右侧面板 */
+main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 340px}
+.stage{position:relative;min-width:0;min-height:0;background:#fff;overflow:hidden}
+aside{border-left:1px solid #e6e6e6;background:#fafbfc;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:18px}
+aside section{display:flex;flex-direction:column;gap:10px}
+aside h2{font-size:13px;margin:0;color:#333;display:flex;align-items:center;gap:8px}
+aside h2 i{font-style:normal;background:#ff7549;color:#fff;width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:12px;flex:0 0 20px}
+aside label{font-size:13px;color:#555;display:flex;flex-direction:column;gap:5px}
+select,input[type=text],input:not([type]){width:100%}
+select,input{background:#fff;color:#222;border:1px solid #d8dbe0;border-radius:10px;padding:9px 11px;font-size:14px}
+.btn{border:1px solid #d8dbe0;background:#fff;color:#222;border-radius:999px;padding:10px 16px;font-size:14px;cursor:pointer;width:100%}
+.btn:hover{border-color:#ff7549;color:#ff5a26}
+.btn.primary{background:#ff7549;border-color:#ff7549;color:#fff;font-weight:700}
+.btn.primary:hover{color:#fff;background:#ff6335}
+.small{font-size:12px;color:#888;line-height:1.55;margin:0}
+.match{font-size:12px;color:#e05a1f;margin-top:4px}
+/* 项目舞台 */
+#projectPanel{position:absolute;inset:0}
+#projCanvas{position:absolute;inset:0;width:100%;height:100%;display:block;background:#fff;touch-action:none;cursor:grab}
 #projCanvas:active{cursor:grabbing}
-.projSide{position:absolute;right:14px;bottom:14px;top:auto;width:340px;max-width:calc(100% - 28px);max-height:calc(100% - 28px);overflow:auto;background:rgba(255,255,255,.92);border:1px solid rgba(0,0,0,.12);border-radius:20px;padding:14px 16px;box-shadow:0 18px 50px rgba(0,0,0,.18);backdrop-filter:blur(16px);z-index:6;color:#222}
-.projSide .small{color:#555}
-@media(max-width:900px){.projSide{left:10px;right:10px;bottom:10px;width:auto;max-height:46%}.wrap>p{display:none}}
-</style></head><body><div class="wrap">
-<h1>积木贴纸批量工具</h1>
-<p>贴纸图 → Studio 2.0 带贴纸零件（三件套：parts + connectivity 磁力 + collider 碰撞）。下载 zip 后解压，把三个文件夹合并复制到 <b>C:\Users\Administrator\AppData\Local\Stud.io\CustomParts\</b>，重启 Studio，在 Custom Parts 里找。</p>
-
-<div class="card"><div class="tabs">
-<button id="tabSingle" class="on">单图 / 多图贴纸</button>
-<button id="tabSheet">整版贴纸自动裁切</button>
-<button id="tabProject">项目模式：导入IO贴零件</button>
-</div>
-<div class="row" style="margin:10px 0">
-<label>命名前缀 <input id="prefix" value="MG45" size="10"></label>
-<label>搜零件 <input id="baseSearch" placeholder="输编号/名称，如98138/光面" size="16"></label><label>默认底件 <select id="base"></select></label><label id="sheetWLabel" style="display:none">整版宽度mm <input id="sheetW" type="number" value="197.7" step="0.1" style="width:80px"></label>
-<label class="small">磁力模板（可选）<input type="file" id="tpl" accept=".conn,.col" multiple></label>
-</div>
-<p class="small" id="sheetHint" style="display:none">整版图（PNG/JPG；AI/PDF 请先导出 PNG）：橙色=透明底会自动去掉、红刀模线去掉，按每张贴纸自动裁切。裁完按贴纸尺寸自动匹配底件，不用逐个选（不对再单独改）。</p>
-<div id="drop">把贴纸图片拖到这里，或点击选择（可多张）</div>
-<input type="file" id="file" accept="image/*" multiple hidden>
-<div class="grid" id="grid"></div>
-<div class="row" style="margin-top:14px">
-<button class="btn primary" id="pack">打包下载三件套 zip</button>
-<button class="btn" id="clear">清空</button>
-<span class="small" id="status"></span>
-</div>
-<p class="small">说明：底件库 47 种（光面/斜面/弧面/圆/砖板/面板门窗/科技面板），每个自动配磁力 .conn + 碰撞 .col + tex 底件文件一起打包；98138/63864/26603/29119 为官方磁力文件，其余按底面凹点/顶面凸点网格自动生成，首次用请在 Studio 实测吸附。同零件多张贴纸自动生成多个副本编号。</p>
-<div id="projectPanel" style="display:none">
-<p class="small">导入项目的 .io 文件，3D 展示出来（拖动旋转、滚轮缩放），<b>点击零件选中</b>，上传贴纸图自动贴到该零件你点的那个面，确认后加入打包清单，可连续贴多个零件。</p>
-<div id="projDrop">把 .io 文件拖到这里，或点击选择</div>
-<input type="file" id="projIoFile" accept=".io" hidden>
-<div class="projLayout"><canvas id="projCanvas" style="margin-top:12px"></canvas>
-<div class="projSide"><p class="small" id="projSel">还没导入 IO</p>
-<div class="row">
-<button class="btn" id="projImgBtn">上传贴纸图</button>
-<input type="file" id="projImgFile" accept="image/*" hidden>
-<img id="projImgThumb" style="height:44px;display:none;border-radius:6px;background:repeating-conic-gradient(#333 0 25%,#222 0 50%) 0 0/14px 14px">
-<label class="small">大小 <input type="range" id="projScale" min="20" max="160" value="100" style="width:130px"> <span id="projScaleVal">100%</span></label>
-<button class="btn" id="projRotate">旋转90°</button>
-<button class="btn primary" id="projApply">贴到这个零件</button>
-<button class="btn" id="projCrossToggle">跨件模式：关</button>
-<button class="btn primary" id="projCrossApply">跨件整张覆盖所选零件</button>
-<button class="btn" id="projCrossClear">清空跨件选择</button>
-<button class="btn primary" id="projPack">打包下载三件套 zip</button>
-</div>
-<p class="small" id="projStatus"></p>
-</div></div></div>
-</div></div>
+#projDrop{position:absolute;top:16px;left:16px;z-index:5;border:1.5px dashed #c9ccd2;background:rgba(255,255,255,.92);backdrop-filter:blur(8px);color:#555;border-radius:999px;padding:11px 20px;font-size:14px;cursor:pointer;box-shadow:0 4px 18px rgba(0,0,0,.06)}
+#projDrop.over{border-color:#ff7549;background:#fff3ec;color:#ff5a26}
+.stageHint{position:absolute;left:16px;bottom:14px;z-index:5;font-size:12px;color:#999;background:rgba(255,255,255,.85);padding:6px 12px;border-radius:999px;pointer-events:none}
+.emptyStage{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;color:#bbb;pointer-events:none;text-align:center;padding:20px}
+.emptyStage b{font-size:20px;color:#ccc;font-weight:600}.emptyStage span{font-size:13px}
+/* 单图/整版舞台 */
+#listStage{position:absolute;inset:0;overflow-y:auto;padding:22px;background:#fcfcfd}
+#drop{border:2px dashed #c9ccd2;border-radius:18px;padding:52px 20px;text-align:center;color:#777;cursor:pointer;background:#fff;font-size:16px}
+#drop.over{border-color:#ff7549;background:#fff3ec;color:#ff5a26}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:14px;margin-top:18px}
+.item{background:#fff;border:1px solid #e6e6e6;border-radius:14px;padding:10px;text-align:center}
+.item img{max-width:100%;height:100px;object-fit:contain;background:repeating-conic-gradient(#eee 0 25%,#fff 0 50%) 0 0/16px 16px;border-radius:8px}
+.item input{width:100%;margin:8px 0 6px;font-size:13px;padding:7px}.item select{width:100%;font-size:13px;padding:7px}.item .btn{margin-top:8px;padding:6px}
+/* 右侧项目控件 */
+#projSel{font-size:13px;color:#333;background:#fff;border:1px solid #e6e6e6;border-radius:12px;padding:11px 12px;line-height:1.5;margin:0}
+#projImgThumb{width:100%;height:110px;object-fit:contain;border-radius:12px;border:1px solid #e6e6e6;background:repeating-conic-gradient(#eee 0 25%,#fff 0 50%) 0 0/16px 16px}
+.scaleRow{display:flex;align-items:center;gap:10px;font-size:13px;color:#555}.scaleRow input{flex:1;padding:0}
+.btnRow{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+details{font-size:12px;color:#888;line-height:1.6}details summary{cursor:pointer;color:#666;font-size:13px}
+/* 底部清单栏 */
+footer{flex:0 0 64px;display:flex;align-items:center;gap:14px;padding:0 16px;border-top:1px solid #e6e6e6;background:#fff;z-index:20}
+footer .listTitle{font-size:14px;font-weight:700;white-space:nowrap}
+footer .status{flex:1;min-width:0;font-size:13px;color:#777;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+footer .btn{width:auto;padding:11px 26px}
+/* 模式显隐 */
+body[data-mode=project] .only-list{display:none!important}
+body:not([data-mode=project]) .only-project{display:none!important}
+body:not([data-mode=sheet]) .only-sheet{display:none!important}
+@media(max-width:900px){.headHint,.brand p{display:none}main{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) auto}aside{border-left:0;border-top:1px solid #e6e6e6;max-height:42dvh}.tabs button{padding:8px 10px;font-size:13px}}
+</style></head><body data-mode="project">
+<header>
+ <div class="brand"><h1>积木贴纸批量工具</h1><p>贴纸图 → Studio 2.0 带贴纸零件（三件套）</p></div>
+ <nav class="tabs">
+  <button id="tabProject" class="on">项目模式 · 导入IO贴零件</button>
+  <button id="tabSingle">单图 / 多图</button>
+  <button id="tabSheet">整版自动裁切</button>
+ </nav>
+ <div class="headHint">打包后解压合并到 CustomParts，重启 Studio</div>
+</header>
+<main>
+ <div class="stage">
+  <div id="projectPanel" class="only-project">
+   <canvas id="projCanvas"></canvas>
+   <div class="emptyStage" id="projEmpty"><b>导入项目 .io</b><span>3D 展示后点击零件，贴纸贴到你点的那个面</span></div>
+   <div id="projDrop">＋ 导入 .io 文件（拖到舞台也可以）</div>
+   <input type="file" id="projIoFile" accept=".io" hidden>
+   <div class="stageHint">拖动旋转 · 滚轮缩放 · 点击零件选中</div>
+  </div>
+  <div id="listStage" class="only-list">
+   <div id="drop">把贴纸图片拖到这里，或点击选择（可多张）</div>
+   <input type="file" id="file" accept="image/*" multiple hidden>
+   <div class="grid" id="grid"></div>
+  </div>
+ </div>
+ <aside>
+  <section class="only-project">
+   <h2><i>1</i>选零件</h2>
+   <p id="projSel">还没导入 IO。导入后在左边 3D 里点击要贴的零件。</p>
+  </section>
+  <section class="only-project">
+   <h2><i>2</i>贴纸图</h2>
+   <button class="btn" id="projImgBtn">上传贴纸图</button>
+   <input type="file" id="projImgFile" accept="image/*" hidden>
+   <img id="projImgThumb" style="display:none">
+   <div class="scaleRow"><span>大小</span><input type="range" id="projScale" min="20" max="160" value="100"><span id="projScaleVal">100%</span></div>
+   <button class="btn" id="projRotate">旋转 90°</button>
+  </section>
+  <section class="only-project">
+   <h2><i>3</i>贴上</h2>
+   <button class="btn primary" id="projApply">贴到这个零件</button>
+   <button class="btn" id="projCrossToggle">跨件模式：关</button>
+   <button class="btn primary" id="projCrossApply">跨件整张覆盖所选零件</button>
+   <button class="btn" id="projCrossClear">清空跨件选择</button>
+   <p class="small">跨件：开跨件模式后点选多个零件，一张不干胶整张盖住零件缝隙，不切分。</p>
+  </section>
+  <section class="only-list">
+   <h2><i>1</i>底件设置</h2>
+   <label>搜零件<input id="baseSearch" placeholder="输编号/名称，如 98138 / 光面"></label>
+   <label>默认底件<select id="base"></select></label>
+   <label id="sheetWLabel" class="only-sheet">整版宽度 mm<input id="sheetW" type="number" value="197.7" step="0.1"></label>
+   <p class="small only-sheet" id="sheetHint">整版图（PNG/JPG；AI/PDF 请先导出 PNG）：橙色透明底和红刀模线自动去掉，逐张裁切后按尺寸自动匹配底件，不对再单独改。</p>
+  </section>
+  <section>
+   <h2><i>✓</i>命名与磁力</h2>
+   <label>命名前缀<input id="prefix" value="MG45"></label>
+   <label class="only-list">磁力模板（可选 .conn/.col）<input type="file" id="tpl" accept=".conn,.col" multiple></label>
+   <details><summary>说明：底件库与安装位置</summary>
+   底件库 47 种（光面/斜面/弧面/圆/砖板/面板门窗/科技面板），每个自动配磁力 .conn + 碰撞 .col + tex 底件文件；98138/63864/26603/29119 为官方磁力，其余自动生成，首次用请在 Studio 实测吸附。同零件多张贴纸自动生成多个副本编号。<br>
+   下载 zip 解压，把 parts / connectivity / collider 三个文件夹合并复制到 C:\Users\Administrator\AppData\Local\Stud.io\CustomParts\，重启 Studio，在 Custom Parts 里找。</details>
+  </section>
+ </aside>
+</main>
+<footer>
+ <span class="listTitle">贴纸清单</span>
+ <span class="status"><span id="status"></span><span id="projStatus"></span></span>
+ <button class="btn only-list" id="clear">清空</button>
+ <button class="btn primary only-list" id="pack">打包下载三件套 zip</button>
+ <button class="btn primary only-project" id="projPack">打包下载三件套 zip</button>
+</footer>
 <script>
 const BASES=[
  // [part,名称,分类,宽格,深格,高LDU,贴图类型,顶面凸点,贴图倾角X,贴图Y,贴图Z]
@@ -158,7 +200,7 @@ function baseOptions(sel){
 }
 $("base").innerHTML=baseOptions("98138tex.dat");
 $("baseSearch").oninput=e=>{baseFilter=e.target.value;const cur=$("base").value;$("base").innerHTML=baseOptions(cur);if([...$("base").options].some(o=>o.value==cur))$("base").value=cur;render()};
-function setMode(m){mode=m;$("tabSingle").className=m=="single"?"on":"";$("tabSheet").className=m=="sheet"?"on":"";$("tabProject").className=m=="project"?"on":"";$("sheetHint").style.display=m=="sheet"?"":"none";$("sheetWLabel").style.display=m=="sheet"?"":"none";$("projectPanel").style.display=m=="project"?"":"none";$("drop").style.display=m=="project"?"none":"";if(m=="project"&&typeof projResize==="function")setTimeout(projResize,30)}
+function setMode(m){mode=m;document.body.dataset.mode=m;$("tabSingle").className=m=="single"?"on":"";$("tabSheet").className=m=="sheet"?"on":"";$("tabProject").className=m=="project"?"on":"";if(m=="project"&&typeof projResize==="function")setTimeout(projResize,30)}
 $("tabSingle").onclick=()=>setMode("single");$("tabSheet").onclick=()=>setMode("sheet");
 $("tpl").onchange=async e=>{for(const f of e.target.files){const b=new Uint8Array(await f.arrayBuffer());if(f.name.endsWith(".conn"))tplConn=b;if(f.name.endsWith(".col"))tplCol=b}$("status").textContent="磁力模板已载入"};
 $("drop").onclick=()=>$("file").click();
@@ -732,4 +774,4 @@ $('projPack').onclick=()=>$('pack').click();
 window.addEventListener('resize',()=>{if(typeof projResize==='function')projResize()});
 setMode('project');
 </script>
-</body></html>
+<script>new MutationObserver(()=>{const t=document.getElementById("projSel").textContent;document.getElementById("projEmpty").style.display=t.includes("还没导入")?"":"none"}).observe(document.getElementById("projSel"),{childList:true,characterData:true,subtree:true})</script><script>const st=document.querySelector(".stage");st.addEventListener("dragover",e=>{if(document.body.dataset.mode=="project"){e.preventDefault();document.getElementById("projDrop").classList.add("over")}});st.addEventListener("dragleave",()=>document.getElementById("projDrop").classList.remove("over"));st.addEventListener("drop",e=>{if(document.body.dataset.mode=="project"){e.preventDefault();document.getElementById("projDrop").classList.remove("over");const f=[...e.dataTransfer.files].find(f=>f.name.endsWith(".io"));if(f&&typeof projImportIo==="function")projImportIo(f)}})</script></body></html>
