@@ -613,7 +613,7 @@ function init(scene,product){
   var geoCache={},matCache={},edgeCache={},printCache={};var printMat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:0.2,metalness:0,side:THREE.DoubleSide});
   // 5 款统一默认描边：浅色零件深色描边，黑色/深色零件白色描边
   // （厨房以浅色为主所以黑描边明显；丰田/兰博/机械狗黑零件多，黑描边画在黑零件上看不见）。
-  var edgeMat=new THREE.LineBasicMaterial({color:0x1a1a1a,transparent:true,opacity:0.22});
+  var edgeMat=new THREE.LineBasicMaterial({color:0x1a1a1a,transparent:true,opacity:0.45});
   var edgeMatWhite=new THREE.LineBasicMaterial({color:0xc8ccd2,transparent:true,opacity:0.32});
   function edgeMatFor(hex){
     var h=String(hex||'').replace('#','');
@@ -654,7 +654,7 @@ function init(scene,product){
     if(hose)edgeCache[inst.p]=null; // 软管不描边：波纹棱边画出来只会乱，靠平滑光影读形
     else if(!edgeCache[inst.p]){
       var nativeSeg=partEdge?partEdge.length/6:0;
-      if(nativeSeg>=20){
+      if(nativeSeg>=100){
         var eg=new THREE.BufferGeometry();
         eg.addAttribute('position',new THREE.BufferAttribute(new Float32Array(partEdge),3));edgeCache[inst.p]=eg;
       }else if(THREE.EdgesGeometry){
