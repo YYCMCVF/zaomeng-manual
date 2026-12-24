@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="zh"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>积木贴纸批量工具 · 造梦</title>
+<style>
+*{box-sizing:border-box}body{font-family:system-ui,"Microsoft YaHei",sans-serif;background:#0f1115;color:#eee;margin:0;padding:20px}
+.wrap{max-width:980px;margin:auto}h1{font-size:24px;margin:6px 0}p{color:#aab;line-height:1.6}
+.card{background:#1a1e26;border:1px solid #2b3140;border-radius:14px;padding:16px;margin:14px 0}
+.tabs button,.btn{background:#262c38;color:#eee;border:1px solid #3a4256;border-radius:10px;padding:10px 16px;font-size:15px;cursor:pointer;margin:4px}
+.tabs button.on,.btn.primary{background:#ff7a1a;border-color:#ff7a1a;color:#fff;font-weight:700}
+#drop{border:2px dashed #556;padding:36px;text-align:center;border-radius:12px;color:#cdd;cursor:pointer}
+#drop.over{border-color:#ff7a1a;background:#241a12}
+select,input{background:#11141a;color:#eee;border:1px solid #3a4256;border-radius:8px;padding:9px;font-size:15px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;margin-top:12px}
+.item{background:#11141a;border:1px solid #2b3140;border-radius:10px;padding:8px;text-align:center}
+.item img{max-width:100%;height:90px;object-fit:contain;background:repeating-conic-gradient(#333 0 25%,#222 0 50%) 0 0/16px 16px;border-radius:6px}
+.item input{width:100%;margin:6px 0 4px;font-size:13px;padding:6px}.item select{width:100%;font-size:13px;padding:6px}
+.small{font-size:13px;color:#99a}.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+</style></head><body><div class="wrap">
+<h1>积木贴纸批量工具</h1>
+<p>贴纸图 → Studio 2.0 带贴纸零件（三件套：parts + connectivity 磁力 + collider 碰撞）。下载 zip 后解压，把三个文件夹合并复制到 <b>C:\Users\Administrator\AppData\Local\Stud.io\CustomParts\</b>，重启 Studio，在 Custom Parts 里找。</p>
+
+<div class="card"><div class="tabs">
+<button id="tabSingle" class="on">单图 / 多图贴纸</button>
+<button id="tabSheet">整版贴纸自动裁切</button>
+</div>
+<div class="row" style="margin:10px 0">
+<label>命名前缀 <input id="prefix" value="MG45" size="10"></label>
+<label>默认底件 <select id="base"></select></label>
+<label class="small">磁力模板（可选）<input type="file" id="tpl" accept=".conn,.col" multiple></label>
+</div>
+<p class="small" id="sheetHint" style="display:none">整版图（PNG/JPG；AI/PDF 请先导出 PNG）：橙色=透明底会自动去掉、红刀模线去掉，按每张贴纸自动裁切。裁完逐张选底件再打包。</p>
+<div id="drop">把贴纸图片拖到这里，或点击选择（可多张）</div>
+<input type="file" id="file" accept="image/*" multiple hidden>
+<div class="grid" id="grid"></div>
+<div class="row" style="margin-top:14px">
+<button class="btn primary" id="pack">打包下载三件套 zip</button>
+<button class="btn" id="clear">清空</button>
+<span class="small" id="status"></span>
+</div>
+<p class="small">说明：98138 圆1x1 内置官方磁力/碰撞文件；其他底件如需磁力，把该底件的 .conn/.col 选为磁力模板（在 Studio 的 ldraw/connectivity、ldraw/collider 里），工具自动改名配齐。同零件多张贴纸自动生成多个副本编号。</p>
+</div></div>
+<script>
+const BASES=[
+ ["98138tex.dat","98138 圆1x1平面 7.5mm"],
+ ["3070btex.dat","3070b 1x1光面"],
+ ["3069btex.dat","3069b 1x2光面"],
+ ["3068btex.dat","3068b 2x2光面"],
+ ["87079tex.dat","87079 1x4光面"],
+ ["14769tex.dat","14769 2x4光面"],
+ ["6636tex.dat","6636 圆1x1"],
+];
+const MAGNET={"98138tex.dat":{
+ conn:"AgABAAAAgL8AAAAAAAAAAAAAAAAAAIA/AAAAAAAAAAAAAAAAAACAvwAAIEEAAABBAAAgwQIAAgD//wAA//8AAP//AAD//wAAFAAEAP//AAD//wAA//8AAP//AAA=",
+ col:"OSAwIDEuMDAwMCAwLjAwMDAgMC4wMDAwIDAuMDAwMCAxLjAwMDAgMC4wMDAwIDAuMDAwMCAwLjAwMDAgMS4wMDAwIDAuMCAyLjAgMC4wIDUuNSAwLjUgNS41IG51bGwNCjkgMCAxLjAwMDAgMC4wMDAwIDAuMDAwMCAwLjAwMDAgMS4wMDAwIDAuMDAwMCAwLjAwMDAgMS4wMDAwIDEuMDAwMCA2LjUgMi4wIDAuMCAxLjAgMC41IDMuNSBudWxsDQo5IDAgMS4wMDAwIDAuMDAwMCAwLjAwMDAgMS4wMDAwIDEuMDAwMCAwLjAwMDAgMS4wMDAwIDAuMDAwMCAxLjAwMDAgMi4wIDYuNSAzLjUgMC41IDEuMCBudWxsDQo5IDAgMS4wMDAwIDAuMDAwMCAwLjAwMDAgMS4wMDAwIDEuMDAwMCAwLjAwMDAgMS4wMDAwIDAuMDAwMCAxLjAwMDAgLTYuNSAzLjUgMC41IDEuMCBudWxsDQo5IDAgMS4wMDAwIDAuMDAwMCAwLjAwMDAgMS4wMDAwIDEuMDAwMCAwLjAwMDAgMS4wMDAwIDAuMDAwMCAxLjAwMDAgLTYuNSAyLjAgMC4wIDEuMCAwLjUgMS41IDEuNSBudWxsDQo5IDAgMS4wMDAwIDAuMDAwMCAwLjAwMDAgMS4wMDAwIDEuMDAwMCAwLjAwMDAgMS4wMDAwIDAuMDAwMCAxLjAwMDAgNC4wIDguMCAxLjUgMS41IDEuNSBudWxsDQo5IDAgMS4wMDAwIDAuMDAwMCAwLjAwMDAgMS4wMDAwIDEuMDAwMCAwLjAwMDAgMS4wMDAwIDAuMDAwMCAxLjAwMDAgNC4wIDQuMCA4LjAgMS41IDEuNSAwLjUgbnVsbA0KOSAwIDEuMDAwMCAwLjAwMDAgMC4wMDAwIDAuMDAwMCAxLjAwMDAgMC4wMDAwIDAuMDAwMCAwLjAwMDAwIDAuMDAwMCAxLjAwMDAgOC4wIDQuMCAwLjUgMS41IDEuNSAwLjUgbnVsbA0KOSAwIDEuMDAwMCAwLjAwMDAgMC4wMDAwIDAuMDAwMCAxLjAwMDAgMC4wMDAwIDAuMDAwMCAwLjAwMDAwIDAuMDAwMCAxLjAwMDAgLTguMCA0LjAgMC4wIDAuNSAxLjUgMS41IG51bGwNCg=="}};
+let mode="single",items=[],tplConn=null,tplCol=null;
+const $=id=>document.getElementById(id);
+$("base").innerHTML=BASES.map(b=>`<option value="${b[0]}">${b[1]}</option>`).join("");
+function setMode(m){mode=m;$("tabSingle").className=m=="single"?"on":"";$("tabSheet").className=m=="sheet"?"on":"";$("sheetHint").style.display=m=="sheet"?"":"none"}
+$("tabSingle").onclick=()=>setMode("single");$("tabSheet").onclick=()=>setMode("sheet");
+$("tpl").onchange=async e=>{for(const f of e.target.files){const b=new Uint8Array(await f.arrayBuffer());if(f.name.endsWith(".conn"))tplConn=b;if(f.name.endsWith(".col"))tplCol=b}$("status").textContent="磁力模板已载入"};
+$("drop").onclick=()=>$("file").click();
+$("drop").ondragover=e=>{e.preventDefault();$("drop").classList.add("over")};
+$("drop").ondragleave=()=>$("drop").classList.remove("over");
+$("drop").ondrop=e=>{e.preventDefault();$("drop").classList.remove("over");handle([...e.dataTransfer.files])};
+$("file").onchange=e=>handle([...e.target.files]);
+$("clear").onclick=()=>{items=[];render()};
+async function handle(files){
+ for(const f of files.filter(f=>f.type.startsWith("image/"))){
+  if(mode=="sheet") await cropSheet(f);
+  else items.push({blob:f,name:f.name.replace(/\.[^.]+$/,""),base:$("base").value});
+ }
+ render();
+}
+function render(){
+ $("grid").innerHTML=items.map((it,i)=>`<div class="item"><img src="${URL.createObjectURL(it.blob)}">
+ <input value="${it.name}" onchange="items[${i}].name=this.value">
+ <select onchange="items[${i}].base=this.value">${BASES.map(b=>`<option value="${b[0]}" ${b[0]==it.base?"selected":""}>${b[1]}</option>`).join("")}</select>
+ <button class="btn" onclick="items.splice(${i},1);render()">删</button></div>`).join("");
+ $("status").textContent=items.length?`共 ${items.length} 张贴纸`:"";
+}
+// 整版裁切：橙色透明底连通域
+async function cropSheet(file){
+ const img=await createImageBitmap(file);
+ const c=document.createElement("canvas");c.width=img.width;c.height=img.height;
+ const ctx=c.getContext("2d",{willReadFrequently:true});ctx.drawImage(img,0,0);
+ const d=ctx.getImageData(0,0,c.width,c.height),p=d.data,W=c.width,H=c.height;
+ const orange=new Uint8Array(W*H);
+ for(let i=0;i<W*H;i++){const r=p[i*4],g=p[i*4+1],b=p[i*4+2];orange[i]=(r>200&&g>90&&g<180&&b<80)?1:0}
+ const seen=new Uint8Array(W*H),boxes=[];
+ for(let s=0;s<W*H;s++){
+  if(!orange[s]||seen[s])continue;
+  let minx=W,maxx=0,miny=H,maxy=0,area=0;const stack=[s];seen[s]=1;
+  while(stack.length){const cur=stack.pop(),x=cur%W,y=(cur/W)|0;area++;
+   if(x<minx)minx=x;if(x>maxx)maxx=x;if(y<miny)miny=y;if(y>maxy)maxy=y;
+   for(const n of[cur-1,cur+1,cur-W,cur+W]){if(n>=0&&n<W*H&&orange[n]&&!seen[n]&&Math.abs(n%W-x)<=1){seen[n]=1;stack.push(n)}}}
+  const w=maxx-minx+1,h=maxy-miny+1;
+  if(w>30&&h>20&&area>0.35*w*h&&w<W*0.9)boxes.push({minx,miny,w,h,area});
+ }
+ boxes.sort((a,b)=>a.miny-b.miny||a.minx-b.minx);
+ const kept=boxes.filter(b=>!boxes.some(o=>o!==b&&o.area>b.area&&b.minx>=o.minx&&b.miny>=o.miny&&b.minx+b.w<=o.minx+o.w&&b.miny+b.h<=o.miny+o.h));
+ for(let i=0;i<kept.length;i++){const b=kept[i];
+  const cc=document.createElement("canvas");cc.width=b.w;cc.height=b.h;const cx=cc.getContext("2d");
+  const sub=ctx.getImageData(b.minx,b.miny,b.w,b.h),sp=sub.data;
+  for(let j=0;j<b.w*b.h;j++){const r=sp[j*4],g=sp[j*4+1],bl=sp[j*4+2];
+   if((r>200&&g>90&&g<180&&bl<80)||(r>150&&g<90&&bl<90))sp[j*4+3]=0}
+  cx.putImageData(sub,0,0);
+  const blob=await new Promise(r=>cc.toBlob(r,"image/png"));
+  items.push({blob,name:"sheet-"+String(i+1).padStart(2,"0"),base:$("base").value});
+ }
+ $("status").textContent=`整版裁切 ${kept.length} 张`;
+}
+function b64(buf){let s="";const u=new Uint8Array(buf);for(let i=0;i<u.length;i+=8192)s+=String.fromCharCode(...u.subarray(i,i+8192));return btoa(s)}
+function unb64(s){const bin=atob(s),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return u}
+$("pack").onclick=async()=>{
+ if(!items.length){$("status").textContent="先拖入贴纸图";return}
+ const enc=new TextEncoder(),entries=[],prefix=$("prefix").value.trim()||"sticker";
+ for(let i=0;i<items.length;i++){const it=items[i];
+  const part=it.base.replace("tex.dat","").replace(".dat","");
+  const name=`${prefix}-${part}-${String(i+1).padStart(2,"0")}-${it.name}`.replace(/[^\w\-]/g,"_");
+  const png=b64(await it.blob.arrayBuffer());
+  const dat=`0 FILE ${name}.dat\n0 ${name}\n0 Name: ${name}.dat\n0 Author: ZaomengStickerTool\n0 CustomBrick\n0 PE_TEX_PATH 0\n0 PE_TEX_INFO ${png}\n1 16 0 0 0 1 0 0 0 1 0 0 0 1 ${it.base}\n0 NOFILE\n`;
+  entries.push({name:`CustomParts/parts/${name}.dat`,data:enc.encode(dat)});
+  const mag=MAGNET[it.base];
+  const conn=mag?unb64(mag.conn):tplConn, col=mag?unb64(mag.col):tplCol;
+  if(conn)entries.push({name:`CustomParts/connectivity/${name}.conn`,data:conn});
+  if(col)entries.push({name:`CustomParts/collider/${name}.col`,data:col});
+ }
+ const table=[];for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;table[n]=c}
+ const crc=d=>{let c=0xFFFFFFFF;for(const b of d)c=table[(c^b)&255]^(c>>>8);return(c^0xFFFFFFFF)>>>0};
+ let parts=[],central=[],off=0;
+ for(const e of entries){const nb=enc.encode(e.name),c=crc(e.data);
+  const h=new DataView(new ArrayBuffer(30));h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint32(14,c,true);h.setUint32(18,e.data.length,true);h.setUint32(22,e.data.length,true);h.setUint16(26,nb.length,true);
+  parts.push(new Uint8Array(h.buffer),nb,e.data);
+  const ch=new DataView(new ArrayBuffer(46));ch.setUint32(0,0x02014b50,true);ch.setUint16(4,20,true);ch.setUint16(6,20,true);ch.setUint32(16,c,true);ch.setUint32(20,e.data.length,true);ch.setUint32(24,e.data.length,true);ch.setUint16(28,nb.length,true);ch.setUint32(42,off,true);
+  central.push(new Uint8Array(ch.buffer),nb);off+=30+nb.length+e.data.length}
+ const end=new DataView(new ArrayBuffer(22));end.setUint32(0,0x06054b50,true);end.setUint16(8,entries.length,true);end.setUint16(10,entries.length,true);
+ end.setUint32(12,central.reduce((s,p)=>s+p.length,0),true);end.setUint32(16,off,true);
+ const blob=new Blob([...parts,...central,new Uint8Array(end.buffer)],{type:"application/zip"});
+ const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=prefix+"贴纸零件包.zip";a.click();
+ $("status").textContent=`已打包 ${items.length} 个零件（${entries.length} 个文件）`;
+};
+</script></body></html>
