@@ -330,8 +330,8 @@ function toLines(text) {
  */
 function parseLdrSections(text) {
   const sections = Object.create(null);
-  const lines = text.split('\n');
-  let key = '__main__';
+  const lines = String(text).replace(/^\uFEFF/, '').split('\n');
+  let key = '__main__', firstKey = null;
   sections[key] = [];
   for (let i = 0; i < lines.length; i++) {
     let line = lines[i];
@@ -339,11 +339,17 @@ function parseLdrSections(text) {
     if (line.charCodeAt(0) === 48 && line.startsWith('0 FILE ')) {
       const nm = line.slice(7).trim().replace(/^\uFEFF/, '');
       key = nm.toLowerCase();
+      if (!firstKey) firstKey = key;
       if (!sections[key]) sections[key] = [];
     } else if (key !== null) {
       sections[key].push(line);
     }
   }
+  // Studio 导出：主模型是第一个 0 FILE 小节，__main__（首节之前）通常为空。
+  // 旧逻辑靠 BOM 让首节误落入 __main__ 才工作；无 BOM 的 IO（如 MG45）主模型会丢。
+  // 这里明确：__main__ 无零件引用时，用第一个小节作主模型。
+  const mainHasParts = sections['__main__'].some(function (l) { return l && l.charCodeAt(0) === 49; });
+  if (!mainHasParts && firstKey && sections[firstKey]) sections['__main__'] = sections[firstKey];
   return sections;
 }
 
@@ -595,8 +601,14 @@ function makeGenericBrick() {
 }
 
 /** 子模型分组（"submodel group N"）需要展开；普通零件(.dat)是叶子 */
-function isSubmodel(name) {
-  return /submodel/i.test(name);
+function isSubmodel(name, sections) {
+  const n = String(name || '').trim().toLowerCase();
+  if (/submodel/i.test(n)) return true;
+  if (/\.ldr$/i.test(n)) return true;
+  if (/\.dat(\s|$)/i.test(n)) return false; // 普通零件（含 copy 后缀）是叶子
+  // 改名分组（如 MG45-1、Group 1、中文组名）：无 .dat 扩展名且在文件里有定义小节，
+  // 必须展开到零件级拿各自颜色；当叶子处理会整组套引用色（16→兜底黑）全黑。
+  return !!(sections && sections[n]);
 }
 
 /** 从已解析的 sections 递归展开所有零件摆放（展开 submodel group，记录实际零件） */
@@ -613,13 +625,13 @@ function expandPlacements(sections) {
       if (tk.length < 15) continue;
       const rawColor = +tk[1];
       // LDraw 约定：16 = "主色"，继承引用它的父级颜色
-      const color = (rawColor === 16 && colorIn != null) ? colorIn : rawColor;
+      const color = ((rawColor === 16 || rawColor === -1) && colorIn != null) ? colorIn : rawColor;
       const x = +tk[2], y = +tk[3], z = +tk[4];
       const C = [+tk[5], +tk[6], +tk[7], x, +tk[8], +tk[9], +tk[10], y, +tk[11], +tk[12], +tk[13], z];
       const child = tk.slice(14).join(' ').trim();
       const childKey = child.toLowerCase();
-      if (isSubmodel(childKey)) {
-        expand(childKey, mulMat(M, C), depth + 1, (rawColor===0||rawColor===16)?colorIn:color); // 子模型引用色0/16不覆盖零件自身颜色
+      if (isSubmodel(childKey, sections)) {
+        expand(childKey, mulMat(M, C), depth + 1, (rawColor===0||rawColor===16||rawColor===-1)?colorIn:color); // 子模型引用色0/16/-1不覆盖零件自身颜色
       } else {
         placements.push({ pn: child, color: color, m: mulMat(M, C) });
       }
@@ -690,12 +702,12 @@ function buildMpDataFromIo(entries, opts) {
     let has16 = false;
     const tally = Object.create(null);
     placements.forEach(function (p) {
-      if (p.color === 16) has16 = true; else tally[p.color] = (tally[p.color] || 0) + 1;
+      if (p.color === 16 || p.color === -1) has16 = true; else tally[p.color] = (tally[p.color] || 0) + 1;
     });
     if (!has16) return;
-    let best = 0, bestN = -1;
+    let best = 71, bestN = -1; // 无可继承颜色时用浅灰，绝不兜底成黑
     Object.keys(tally).forEach(function (c) { if (tally[c] > bestN) { bestN = tally[c]; best = +c; } });
-    placements.forEach(function (p) { if (p.color === 16) p.color = best; });
+    placements.forEach(function (p) { if (p.color === 16 || p.color === -1) p.color = best; });
   })();
 
   // ---- 柔性件的"模板名 → 烘焙名"兜底索引（见 CONVERTER_VERSION 10 的说明）----
