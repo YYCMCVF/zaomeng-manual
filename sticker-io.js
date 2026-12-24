@@ -777,13 +777,14 @@ function buildMpDataFromIo(entries, opts) {
   }
 
   const instances = [];
-  placements.forEach(function (p) {
+  placements.forEach(function (p, pi) {
     const list = chunkIndex[partKey(p.pn)];
     const m9 = [p.m[0], p.m[1], p.m[2], p.m[4], p.m[5], p.m[6], p.m[8], p.m[9], p.m[10]];
     const m = rawLdrToMp(m9, p.m[3], p.m[7], p.m[11]);
     const targets = (list && list.length) ? list : (genericIdx >= 0 ? [genericIdx] : []);
     targets.forEach(function (gi) {
-      instances.push({ p: gi, c: p.color, s: 0, m: m });
+      // pn/color/mLdr/pi：原始摆放身份，贴纸工具导出 IO 时按此替换那一个零件
+      instances.push({ p: gi, c: p.color, s: 0, m: m, pn: p.pn, color: p.color, mLdr: p.m, pi: pi });
     });
   });
 
