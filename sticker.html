@@ -96,8 +96,8 @@ body:not([data-mode=sheet]) .only-sheet{display:none!important}
    <div class="stageHint">拖动旋转 · 滚轮缩放 · 点击零件选中</div>
   </div>
   <div id="listStage" class="only-list">
-   <div id="drop">把贴纸图片拖到这里，或点击选择（可多张）</div>
-   <input type="file" id="file" accept="image/*" multiple hidden>
+   <div id="drop">把贴纸图片 / .ai 整版文件拖到这里，或点击选择（可多张）</div>
+   <input type="file" id="file" accept="image/*,.ai,.pdf,application/pdf" multiple hidden>
    <div class="grid" id="grid"></div>
   </div>
  </div>
@@ -109,9 +109,9 @@ body:not([data-mode=sheet]) .only-sheet{display:none!important}
   <section class="only-project">
    <h2><i>2</i>贴纸图库</h2>
    <button class="btn primary" id="projSheetBtn">上传 AI 整版贴纸（按刀模自动裁切）</button>
-   <input type="file" id="projSheetFile" accept="image/*" multiple hidden>
-   <label>整版宽度 mm<input id="projSheetW" type="number" value="197.7" step="0.1"></label>
-   <p class="small">整版图拖到左边舞台也可以。橙色透明底和红刀模线自动去掉，逐张裁进图库。<b>点选一张，再点左边零件，直接贴上</b>（如 64680 大斜面，自动按面适配大小）。</p>
+   <input type="file" id="projSheetFile" accept="image/*,.ai,.pdf,application/pdf" multiple hidden>
+   <label>整版宽度 mm（传 .ai 自动读，不用填）<input id="projSheetW" type="number" value="197.7" step="0.1"></label>
+   <p class="small">可直接上传 <b>.ai 文件</b>，自动读文件里的真实尺寸，不用填宽度；传 PNG/JPG 图片才需要填整版宽度。整版拖到左边舞台也可以。橙色透明底和红刀模线自动去掉，逐张裁进图库。<b>点选一张，再点左边零件，直接贴上</b>（如 64680 大斜面，自动按面适配大小）。</p>
    <div id="projLib" class="libGrid"><p class="small libEmpty">图库还空：上传 AI 整版贴纸图，自动裁切后出现在这里</p></div>
    <button class="btn" id="projLibClear" style="display:none">清空图库</button>
    <button class="btn" id="projImgBtn">或上传单张贴纸图</button>
@@ -132,8 +132,8 @@ body:not([data-mode=sheet]) .only-sheet{display:none!important}
    <h2><i>1</i>底件设置</h2>
    <label>搜零件<input id="baseSearch" placeholder="输编号/名称，如 98138 / 光面"></label>
    <label>默认底件<select id="base"></select></label>
-   <label id="sheetWLabel" class="only-sheet">整版宽度 mm<input id="sheetW" type="number" value="197.7" step="0.1"></label>
-   <p class="small only-sheet" id="sheetHint">整版图（PNG/JPG；AI/PDF 请先导出 PNG）：橙色透明底和红刀模线自动去掉，逐张裁切后按尺寸自动匹配底件，不对再单独改。</p>
+   <label id="sheetWLabel" class="only-sheet">整版宽度 mm（传 .ai 自动读，不用填）<input id="sheetW" type="number" value="197.7" step="0.1"></label>
+   <p class="small only-sheet" id="sheetHint">整版可直接传 .ai 文件（自动读真实尺寸，不用填宽度），也可传 PNG/JPG（填整版宽度）：橙色透明底和红刀模线自动去掉，逐张裁切后按尺寸自动匹配底件，不对再单独改。</p>
   </section>
   <section>
    <h2><i>✓</i>命名与磁力</h2>
@@ -233,9 +233,22 @@ $("drop").ondrop=e=>{e.preventDefault();$("drop").classList.remove("over");handl
 $("file").onchange=e=>handle([...e.target.files]);
 $("clear").onclick=()=>{items=[];render()};
 async function handle(files){
- for(const f of files.filter(f=>f.type.startsWith("image/"))){
-  if(mode=="sheet") await cropSheet(f);
-  else items.push({blob:f,name:f.name.replace(/\.[^.]+$/,""),base:$("base").value});
+ const usable=files.filter(f=>f.type.startsWith("image/")||isAiPdf(f));
+ if(files.length&&!usable.length)$("status").textContent="这个文件不支持：请传贴纸图片或 .ai 整版文件";
+ for(const f of usable){
+  try{
+   if(mode=="sheet") await cropSheet(f);
+   else if(isAiPdf(f)){
+    $("status").textContent="正在解析 AI 文件 "+f.name+" …";
+    const sheets=await aiPdfToSheets(f);
+    for(const sh of sheets){
+     const blob=await new Promise(r=>sh.src.toBlob(r,"image/png"));
+     items.push({blob,name:f.name.replace(/\.[^.]+$/,"")+sh.label,base:$("base").value,
+      match:"AI 文件真实尺寸 "+sh.mmW.toFixed(1)+"×"+sh.mmH.toFixed(1)+"mm"});
+    }
+   }
+   else items.push({blob:f,name:f.name.replace(/\.[^.]+$/,""),base:$("base").value});
+  }catch(e){$("status").textContent="读取失败 "+f.name+"："+(e.message||e)}
  }
  render();
 }
@@ -286,6 +299,55 @@ function maskBoxes(mask,W,H,minW,minH,minFill){
  }
  boxes.sort((a,b)=>a.miny-b.miny||a.minx-b.minx);
  return boxes.filter(b=>!boxes.some(o=>o!==b&&o.area>b.area&&b.minx>=o.minx&&b.miny>=o.miny&&b.minx+b.w<=o.minx+o.w&&b.miny+b.h<=o.miny+o.h));
+}
+
+// ===== .ai / .pdf 整版支持：AI 文件本身是 PDF 兼容格式，页面内解析，读真实尺寸 =====
+function isAiPdf(f){return /\.(ai|pdf)$/i.test(f.name||"")||f.type==="application/pdf"}
+let pdfJsPromise=null;
+function loadPdfJs(){
+ if(window.pdfjsLib)return Promise.resolve(window.pdfjsLib);
+ if(!pdfJsPromise)pdfJsPromise=new Promise((res,rej)=>{
+  const sc=document.createElement("script");sc.src="/vendor/pdf.min.js";
+  sc.onload=()=>{try{window.pdfjsLib.GlobalWorkerOptions.workerSrc="/vendor/pdf.worker.min.js";res(window.pdfjsLib)}catch(e){rej(e)}};
+  sc.onerror=()=>rej(new Error("PDF 解析库加载失败，检查网络后重试"));
+  document.head.appendChild(sc);});
+ return pdfJsPromise;
+}
+// 返回 [{src:canvas, mmW, mmH, label}]，一页一张整版；尺寸从页面框读（pt→mm），不用手填
+async function aiPdfToSheets(file){
+ const buf=await file.arrayBuffer();
+ const head=new TextDecoder("latin1").decode(buf.slice(0,1024));
+ if(!head.includes("%PDF-"))throw new Error("这个 .ai 不是 PDF 兼容格式：Illustrator 保存时请勾选「创建 PDF 兼容文件」，或先导出 PNG 再传");
+ const pdfjs=await loadPdfJs();
+ let doc;
+ try{doc=await pdfjs.getDocument({data:new Uint8Array(buf)}).promise}
+ catch(e){throw new Error("AI 文件解析失败："+(e.message||e)+"（保存时勾选「创建 PDF 兼容文件」再试）")}
+ const out=[];
+ for(let pn=1;pn<=doc.numPages;pn++){
+  const page=await doc.getPage(pn);
+  const vp1=page.getViewport({scale:1}); // 单位 pt，72pt=25.4mm
+  const mmW=vp1.width*25.4/72, mmH=vp1.height*25.4/72;
+  // 渲染到约 2600px 宽（小贴纸也够清），总像素封顶防爆内存
+  let scale=Math.min(2600/vp1.width, 3600/Math.max(vp1.width,vp1.height));
+  scale=Math.max(scale,0.5);
+  const vp=page.getViewport({scale});
+  const c=document.createElement("canvas");c.width=Math.round(vp.width);c.height=Math.round(vp.height);
+  const cx=c.getContext("2d",{willReadFrequently:true});
+  cx.fillStyle="#fff";cx.fillRect(0,0,c.width,c.height);
+  await page.render({canvasContext:cx,viewport:vp}).promise;
+  out.push({src:c,mmW,mmH,label:doc.numPages>1?("-p"+pn):""});
+ }
+ try{doc.destroy()}catch(e){}
+ return out;
+}
+// 一个上传文件 → 若干整版来源：图片一张（用手填宽度），.ai/.pdf 每页一张（自动真实宽度）
+async function sheetSources(file,fallbackMm,onAiSize){
+ if(isAiPdf(file)){
+  const sheets=await aiPdfToSheets(file);
+  if(sheets.length&&onAiSize)onAiSize(sheets[0].mmW,sheets[0].mmH);
+  return sheets.map(sh=>({src:sh.src,mm:sh.mmW,mmH:sh.mmH,label:sh.label,ai:true}));
+ }
+ return [{src:file,mm:fallbackMm,label:"",ai:false}];
 }
 async function cropSheetCrops(file,sheetMm){
  const img=await createImageBitmap(file);
@@ -372,9 +434,17 @@ async function cropSheetCrops(file,sheetMm){
  return crops;
 }
 async function cropSheet(file){
- const crops=await cropSheetCrops(file,parseFloat($("sheetW").value)||0);
- crops.forEach((cr,i)=>items.push({blob:cr.blob,name:"sheet-"+String(i+1).padStart(2,"0"),base:cr.base,match:cr.match}));
- $("status").textContent=crops.length?`整版裁切 ${crops.length} 张`:"没识别到刀模：请确认橙色透明底或红刀模线，或先导出 PNG";
+ $("status").textContent=isAiPdf(file)?("正在解析 AI 文件 "+file.name+"（读真实尺寸）…"):"正在按刀模裁切整版…";
+ const sources=await sheetSources(file,parseFloat($("sheetW").value)||0,
+  (mmW,mmH)=>{$("sheetW").value=mmW.toFixed(1);
+   $("status").textContent="AI 文件真实尺寸 "+mmW.toFixed(1)+"×"+mmH.toFixed(1)+"mm，已自动填入，正在裁切…";});
+ let total=0;
+ for(const so of sources){
+  const crops=await cropSheetCrops(so.src,so.mm);
+  crops.forEach((cr,i)=>items.push({blob:cr.blob,name:"sheet"+so.label+"-"+String(i+1).padStart(2,"0"),base:cr.base,match:cr.match}));
+  total+=crops.length;
+ }
+ $("status").textContent=total?`整版裁切 ${total} 张`:"没识别到刀模：请确认整版有橙色透明底或红刀模线";
 }
 function b64(buf){let s="";const u=new Uint8Array(buf);for(let i=0;i<u.length;i+=8192)s+=String.fromCharCode(...u.subarray(i,i+8192));return btoa(s)}
 function unb64(s){const bin=atob(s),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return u}
@@ -849,20 +919,28 @@ function renderProjLib(){
   +(it.used?' · <b>已贴×'+it.used+'</b>':'')+'</span></div>').join('');
 }
 async function projSheetImport(files){
- const imgs=[...files].filter(f=>f.type.startsWith('image/'));
- if(!imgs.length){projStatus('拖入/选择的是贴纸图片吗？');return}
- projStatus('正在按刀模裁切整版贴纸…');
- let added=0;
- for(const f of imgs){
+ const usable=[...files].filter(f=>f.type.startsWith('image/')||isAiPdf(f));
+ if(!usable.length){projStatus('这个文件不支持：请传 .ai 整版文件或贴纸图片');return}
+ let added=0,aiInfo='';
+ for(const f of usable){
   try{
-   const crops=await cropSheetCrops(f,parseFloat($('projSheetW').value)||0);
+   projStatus(isAiPdf(f)?('正在解析 AI 文件 '+f.name+'（读真实尺寸）…'):'正在按刀模裁切整版贴纸…');
+   const sources=await sheetSources(f,parseFloat($('projSheetW').value)||0,
+    (mmW,mmH)=>{$('projSheetW').value=mmW.toFixed(1);
+     aiInfo='AI 真实尺寸 '+mmW.toFixed(1)+'×'+mmH.toFixed(1)+'mm 已自动读入。';
+     projStatus(aiInfo+'正在按刀模裁切…');});
    const base=f.name.replace(/\.[^.]+$/,'');
-   crops.forEach((cr,i)=>{projLib.push({...cr,name:base+'-'+String(i+1).padStart(2,'0'),url:URL.createObjectURL(cr.blob),used:0});added++;});
-  }catch(e){projStatus('裁切失败 '+f.name+'：'+(e.message||e));}
+   for(const so of sources){
+    const crops=await cropSheetCrops(so.src,so.mm);
+    crops.forEach((cr,i)=>{projLib.push({...cr,name:base+so.label+'-'+String(i+1).padStart(2,'0'),url:URL.createObjectURL(cr.blob),used:0});added++;});
+   }
+  }catch(e){projStatus('读取失败 '+f.name+'：'+(e.message||e));}
  }
  renderProjLib();
- projStatus(added?('整版裁切 '+added+' 张进图库（共 '+projLib.length+' 张）。点选一张，再点左边零件，直接贴上。')
-  :'没识别到刀模：请确认整版图有橙色透明底或红刀模线（AI/PDF 请先导出 PNG）');
+ if(added)projStatus(aiInfo+'整版裁切 '+added+' 张进图库（共 '+projLib.length+' 张）。点选一张，再点左边零件，直接贴上。');
+ else if(!usable.some(f=>true))projStatus('没识别到刀模');
+ else if($('projStatus').textContent.indexOf('失败')<0)
+  projStatus('没识别到刀模：请确认整版有橙色透明底或红刀模线');
 }
 function projLibPick(i){
  const it=projLib[i];if(!it)return;
@@ -898,8 +976,8 @@ $('projDrop').ondragleave=()=>$('projDrop').classList.remove('over');
 $('projDrop').ondrop=e=>{e.preventDefault();$('projDrop').classList.remove('over');
  const fs=[...e.dataTransfer.files],f=fs.find(f=>/\.io$/i.test(f.name));
  if(f)projImportIo(f);
- else if(fs.some(f=>f.type.startsWith('image/')))projSheetImport(fs);
- else projStatus('拖入 .io 项目，或 AI 整版贴纸图')};
+ else if(fs.some(f=>f.type.startsWith('image/')||isAiPdf(f)))projSheetImport(fs);
+ else projStatus('拖入 .io 项目，或 .ai 整版贴纸文件')};
 $('projIoFile').onchange=e=>{if(e.target.files[0])projImportIo(e.target.files[0])};
 $('projImgBtn').onclick=()=>$('projImgFile').click();
 $('projImgFile').onchange=async e=>{
@@ -919,4 +997,4 @@ $('projPack').onclick=()=>$('pack').click();
 window.addEventListener('resize',()=>{if(typeof projResize==='function')projResize()});
 setMode('project');
 </script>
-<script>new MutationObserver(()=>{const t=document.getElementById("projSel").textContent;document.getElementById("projEmpty").style.display=t.includes("还没导入")?"":"none"}).observe(document.getElementById("projSel"),{childList:true,characterData:true,subtree:true})</script><script>const st=document.querySelector(".stage");st.addEventListener("dragover",e=>{if(document.body.dataset.mode=="project"){e.preventDefault();document.getElementById("projDrop").classList.add("over")}});st.addEventListener("dragleave",()=>document.getElementById("projDrop").classList.remove("over"));st.addEventListener("drop",e=>{if(document.body.dataset.mode=="project"){e.preventDefault();document.getElementById("projDrop").classList.remove("over");const f=[...e.dataTransfer.files].find(f=>f.name.endsWith(".io"));if(f&&typeof projImportIo==="function")projImportIo(f)}})</script><script>(function(){var btn=document.getElementById('stageBgToggle');function apply(dark){document.body.dataset.stageBg=dark?'dark':'light';btn.textContent=dark?'底色：深灰底':'底色：白底';try{localStorage.setItem('stickerStageBg',dark?'dark':'light')}catch(e){}if(window.projScene||typeof projScene!=='undefined'){try{projScene.background=new THREE.Color(dark?0x3a3d42:0xffffff)}catch(e){}}}var saved='light';try{saved=localStorage.getItem('stickerStageBg')||'light'}catch(e){}apply(saved==='dark');btn.addEventListener('click',function(){apply(document.body.dataset.stageBg!=='dark')});window.__applyStageBg=apply;})()</script></body></html>
+<script>new MutationObserver(()=>{const t=document.getElementById("projSel").textContent;document.getElementById("projEmpty").style.display=t.includes("还没导入")?"":"none"}).observe(document.getElementById("projSel"),{childList:true,characterData:true,subtree:true})</script><script>const st=document.querySelector(".stage");st.addEventListener("dragover",e=>{if(document.body.dataset.mode=="project"){e.preventDefault();document.getElementById("projDrop").classList.add("over")}});st.addEventListener("dragleave",()=>document.getElementById("projDrop").classList.remove("over"));st.addEventListener("drop",e=>{if(document.body.dataset.mode=="project"){e.preventDefault();document.getElementById("projDrop").classList.remove("over");const fs=[...e.dataTransfer.files];const f=fs.find(f=>f.name.toLowerCase().endsWith(".io"));if(f&&typeof projImportIo=="function")projImportIo(f);else if(fs.length&&typeof projSheetImport=="function")projSheetImport(fs)}})</script><script>(function(){var btn=document.getElementById('stageBgToggle');function apply(dark){document.body.dataset.stageBg=dark?'dark':'light';btn.textContent=dark?'底色：深灰底':'底色：白底';try{localStorage.setItem('stickerStageBg',dark?'dark':'light')}catch(e){}if(window.projScene||typeof projScene!=='undefined'){try{projScene.background=new THREE.Color(dark?0x3a3d42:0xffffff)}catch(e){}}}var saved='light';try{saved=localStorage.getItem('stickerStageBg')||'light'}catch(e){}apply(saved==='dark');btn.addEventListener('click',function(){apply(document.body.dataset.stageBg!=='dark')});window.__applyStageBg=apply;})()</script></body></html>
