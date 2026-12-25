@@ -907,7 +907,7 @@ function ensureProjLibs(){
   if(!window.THREE)await loadScript('/vendor/three.min.js');
   if(!window.pako)await loadScript('/vendor/pako.min.js');
   if(!window.IO_PRIMS_B64)await loadScript('sticker-io-data.js?v=1');
-  if(typeof buildMpDataFromIo==='undefined')await loadScript('sticker-io.js?v=4');
+  if(typeof buildMpDataFromIo==='undefined')await loadScript('sticker-io.js?v=5');
  })();
  return projLibs;
 }
@@ -1034,12 +1034,39 @@ function projResize(){if(!projRenderer)return;const c=$('projCanvas'),w=c.client
 function projUpdateCam(){if(!projCam)return;const o=projOrbit,sp=Math.sin(o.pol);
  projCam.position.set(o.tx+o.dist*sp*Math.sin(o.az),o.ty+o.dist*Math.cos(o.pol),o.tz+o.dist*sp*Math.cos(o.az));
  projCam.lookAt(o.tx,o.ty,o.tz);}
+// 移印/贴纸面网格：本工具贴纸带原图（print.img+uv）→ 原图纹理，质量与贴时预览一致；
+// 官方移印无原图 → 顶点色烘焙面（原路径）。斜视角加各向异性过滤防糊/闪烁。
+function projPrintGeometry(part){
+ const pg=new THREE.BufferGeometry();
+ pg.addAttribute('position',new THREE.BufferAttribute(new Float32Array(part.print.pos),3));
+ pg.addAttribute('normal',new THREE.BufferAttribute(new Float32Array(part.print.nrm),3));
+ if(part.print.img&&part.print.uv)
+  pg.addAttribute('uv',new THREE.BufferAttribute(new Float32Array(part.print.uv),2));
+ else
+  pg.addAttribute('color',new THREE.BufferAttribute(new Float32Array(part.print.col),3));
+ pg.setIndex(new THREE.BufferAttribute(new Uint32Array(part.print.idx),1));
+ return pg;
+}
+function projPrintMaterial(part){
+ if(part.print.img&&part.print.uv){
+  const img=new Image();
+  const tex=new THREE.Texture(img);
+  tex.premultiplyAlpha=false;
+  if(THREE.RGBAFormat)tex.format=THREE.RGBAFormat;
+  if(THREE.sRGBEncoding)tex.encoding=THREE.sRGBEncoding;
+  try{tex.anisotropy=Math.min(16,projRenderer?projRenderer.capabilities.getMaxAnisotropy():8);}catch(e){}
+  img.onload=()=>{tex.needsUpdate=true;};
+  img.src=part.print.img;
+  return new THREE.MeshBasicMaterial({map:tex,transparent:true,alphaTest:0.05,
+   side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
+ }
+ return new THREE.MeshStandardMaterial({vertexColors:true,roughness:0.2,metalness:0,side:THREE.DoubleSide});
+}
 function projBuild(data){
  while(projGroup.children.length){const ch=projGroup.children[0];projGroup.remove(ch);
   ch.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material)(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>m.dispose())});}
  projItems=[];projSel=null;projFace=null;projPreview=null;projArmed=false;projEditing=-1;projCross=[];
  const geoCache={},edgeCache={},printCache={};
- const printMat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:0.2,metalness:0,side:THREE.DoubleSide});
  data.parts.forEach((p,pi)=>{
   const geo=new THREE.BufferGeometry();
   geo.addAttribute('position',new THREE.BufferAttribute(new Float32Array(p.pos),3));
@@ -1069,12 +1096,9 @@ function projBuild(data){
   const it={mesh,edge,pn:part.pn||'零件',part,inst,hex:c.hex};
   mesh.userData.item=it;projItems.push(it);
   if(part.print&&part.print.idx&&part.print.idx.length){
-   if(!printCache[inst.p]){const pg=new THREE.BufferGeometry();
-    pg.addAttribute('position',new THREE.BufferAttribute(new Float32Array(part.print.pos),3));
-    pg.addAttribute('normal',new THREE.BufferAttribute(new Float32Array(part.print.nrm),3));
-    pg.addAttribute('color',new THREE.BufferAttribute(new Float32Array(part.print.col),3));
-    pg.setIndex(new THREE.BufferAttribute(new Uint32Array(part.print.idx),1));printCache[inst.p]=pg;}
-   const pm=new THREE.Mesh(printCache[inst.p],printMat);pm.matrixAutoUpdate=false;pm.matrix.copy(mesh.matrix);projGroup.add(pm);
+   if(!printCache[inst.p])printCache[inst.p]={geo:projPrintGeometry(part),mat:projPrintMaterial(part)};
+   const pm=new THREE.Mesh(printCache[inst.p].geo,printCache[inst.p].mat);
+   pm.matrixAutoUpdate=false;pm.matrix.copy(mesh.matrix);projGroup.add(pm);
   }
   if(!geo.boundingBox)geo.computeBoundingBox();
   const bb=geo.boundingBox;
@@ -1751,7 +1775,7 @@ function projUpdatePreview(){
  const geo=new THREE.BufferGeometry();
  geo.addAttribute('position',new THREE.BufferAttribute(positions,3));
  geo.addAttribute('uv',new THREE.BufferAttribute(uvs,2));
- const tex=new THREE.Texture(projImg.img);tex.needsUpdate=true;tex.premultiplyAlpha=false;if(THREE.RGBAFormat)tex.format=THREE.RGBAFormat;if(THREE.sRGBEncoding)tex.encoding=THREE.sRGBEncoding;
+ const tex=new THREE.Texture(projImg.img);tex.needsUpdate=true;try{tex.anisotropy=Math.min(16,projRenderer?projRenderer.capabilities.getMaxAnisotropy():8);}catch(e){}tex.premultiplyAlpha=false;if(THREE.RGBAFormat)tex.format=THREE.RGBAFormat;if(THREE.sRGBEncoding)tex.encoding=THREE.sRGBEncoding;
  const mesh=new THREE.Mesh(geo,
   new THREE.MeshBasicMaterial({map:tex,transparent:true,alphaTest:0.05,depthWrite:false,side:THREE.FrontSide,polygonOffset:true,polygonOffsetFactor:-4,polygonOffsetUnits:-4}));
  mesh.renderOrder=5;
@@ -1912,7 +1936,7 @@ function projCrossPreview(){
  // world center -> anchor local mp coords
  const inv=(function(m){var inv=new THREE.Matrix4();return inv.invert?inv.copy(m).invert():inv.getInverse(m)})(anchor.it.mesh.matrixWorld);
  const cLocal=new THREE.Vector3(...comb.center).applyMatrix4(inv);
- const tex=new THREE.Texture(projImg.img);tex.needsUpdate=true;if(THREE.sRGBEncoding)tex.encoding=THREE.sRGBEncoding;
+ const tex=new THREE.Texture(projImg.img);tex.needsUpdate=true;try{tex.anisotropy=Math.min(16,projRenderer?projRenderer.capabilities.getMaxAnisotropy():8);}catch(e){}if(THREE.sRGBEncoding)tex.encoding=THREE.sRGBEncoding;
  const face=anchor.face;
  const toMp=a=>[a[0],-a[1],-a[2]];
  const uM=v3(toMp(face.u)),vM=v3(toMp(face.v)),nM=v3(toMp(face.n));
@@ -2348,12 +2372,7 @@ function peOpenEditor(){
  }
  const part=projSel.part;
  if(part.print&&part.print.idx&&part.print.idx.length){
-  const pg=new THREE.BufferGeometry();
-  pg.addAttribute('position',new THREE.BufferAttribute(new Float32Array(part.print.pos),3));
-  pg.addAttribute('normal',new THREE.BufferAttribute(new Float32Array(part.print.nrm),3));
-  pg.addAttribute('color',new THREE.BufferAttribute(new Float32Array(part.print.col),3));
-  pg.setIndex(new THREE.BufferAttribute(new Uint32Array(part.print.idx),1));
-  const pm=new THREE.Mesh(pg,new THREE.MeshStandardMaterial({vertexColors:true,roughness:0.2,metalness:0,side:THREE.DoubleSide}));
+  const pm=new THREE.Mesh(projPrintGeometry(part),projPrintMaterial(part));
   pm.userData.ownGeo=true;peMesh.add(pm);
  }
  // 这个零件上已锁定的贴纸也显示
