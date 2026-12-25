@@ -604,12 +604,22 @@
           var pg = new THREE.BufferGeometry();
           pg.addAttribute('position', new THREE.BufferAttribute(new Float32Array(pr.pos), 3));
           pg.addAttribute('normal', new THREE.BufferAttribute(new Float32Array(pr.nrm), 3));
-          pg.addAttribute('color', new THREE.BufferAttribute(new Float32Array(pr.col), 3));
+          if (pr.img && pr.uv) pg.addAttribute('uv', new THREE.BufferAttribute(new Float32Array(pr.uv), 2));
+          else if (pr.col) pg.addAttribute('color', new THREE.BufferAttribute(new Float32Array(pr.col), 3));
           pg.setIndex(new THREE.BufferAttribute(new Uint32Array(pr.idx || []), 1));
-          printCache[inst.p] = pg;
+          var pmat = null;
+          if (pr.img && pr.uv) {
+            var pimg = new Image(); var ptex = new THREE.Texture(pimg);
+            ptex.premultiplyAlpha = false; if (THREE.RGBAFormat) ptex.format = THREE.RGBAFormat;
+            if (THREE.sRGBEncoding) ptex.encoding = THREE.sRGBEncoding;
+            try { ptex.anisotropy = 8; } catch (e) {}
+            pimg.onload = function () { ptex.needsUpdate = true; }; pimg.src = pr.img;
+            pmat = new THREE.MeshBasicMaterial({ map: ptex, transparent: true, alphaTest: 0.05, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+          }
+          printCache[inst.p] = { geo: pg, mat: pmat };
         }
         if (!printMat) printMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .2, metalness: 0, side: THREE.DoubleSide });
-        var printMesh = new THREE.Mesh(printCache[inst.p], printMat);
+        var printMesh = new THREE.Mesh(printCache[inst.p].geo, printCache[inst.p].mat || printMat);
         printMesh.matrixAutoUpdate = false;
         printMesh.matrix.copy(mesh.matrix);
         group.add(printMesh);
