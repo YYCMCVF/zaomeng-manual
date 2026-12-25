@@ -1583,10 +1583,20 @@ function projSyncStretchControls(){
   const lab=$(id+'Val');if(lab)lab.textContent=Math.round(val)+'%';}
 }
 function projResetStretch(){
- projStretchX=100;projStretchY=100;projSyncStretchControls();projUpdatePreview();
+ projStretchX=100;projStretchY=100;projSyncStretchControls();
+ if(projCrossMode&&peOpen){projCrossPreview();peSyncPreview();}
+ else projUpdatePreview();
  const t='已还原比例（拉伸宽/高 100%）';projStatus(t);if(typeof peStatus==='function')peStatus(t);
 }
 function projStretchToFace(){
+ if(projCrossMode&&peOpen){
+  if(!projImg){peStatus('先选一张贴纸，再拉满所选零件');return;}
+  projScale=100;projStretchX=100;projStretchY=100;
+  projSyncControls();peSyncControls(true);projCrossPreview();peSyncPreview();
+  const comb=projCrossCombined();
+  peStatus('已拉满所选零件：大小/拉伸宽/高 100%，贴纸 '+(comb.W*0.4).toFixed(1)+'×'+(comb.H*0.4).toFixed(1)+'mm 对齐所选零件范围四边');
+  return;
+ }
  if(!projFace||!projImg){const t='先选零件面和贴纸，再拉满整面';projStatus(t);if(typeof peStatus==='function')peStatus(t);return;}
  const[W,H]=projBaseStickerSize();if(!(W>0&&H>0))return;
  const clamp=x=>Math.max(20,Math.min(300,Math.round(x)));
@@ -1887,6 +1897,12 @@ function projCrossCombined(){
  const center=[0,1,2].map(k=>a[k]+U[k]*cu+V[k]*cv);
  return{rects,W:U1-U0,H:V1-V0,center,U,V,N};
 }
+// 跨件贴纸尺寸：默认(100/100/100)=所选零件合并范围四边拉满，
+// 大小等比例缩放、拉伸宽/高分别拉，居中不变。预览/填充/整张覆盖共用。
+function projCrossStickerSize(comb){
+ return[comb.W*projScale/100*projStretchX/100,
+        comb.H*projScale/100*projStretchY/100];
+}
 function projCrossPreview(){
  projCrossPreviews.forEach(m=>{m.parent&&m.parent.remove(m);m.geometry.dispose();m.material.map&&m.material.map.dispose();m.material.dispose();});
  projCrossPreviews=[];
@@ -1900,7 +1916,8 @@ function projCrossPreview(){
  const face=anchor.face;
  const toMp=a=>[a[0],-a[1],-a[2]];
  const uM=v3(toMp(face.u)),vM=v3(toMp(face.v)),nM=v3(toMp(face.n));
- const mesh=new THREE.Mesh(new THREE.PlaneGeometry(comb.W,comb.H),
+ const[cw,ch]=projCrossStickerSize(comb);
+ const mesh=new THREE.Mesh(new THREE.PlaneGeometry(cw,ch),
   new THREE.MeshBasicMaterial({map:tex,transparent:false,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}));
  mesh.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(uM,vM.clone().negate(),nM));
  mesh.position.copy(cLocal).addScaledVector(nM,0.25);
@@ -1914,7 +1931,7 @@ async function projCrossFill(){
  if(!projImg){projStatus('先选一张贴纸图（图库点选或上传单张）');return}
  const comb=projCrossCombined();if(!comb)return;
  const img=projImg;
- const W=img.mmW>0?img.mmW/0.4:comb.W,H=img.mmH>0?img.mmH/0.4:comb.H;
+ const[W,H]=projCrossStickerSize(comb);
  const parts=projCross.slice(),before=items.length;
  for(const c of parts){
   const it=c.it;
@@ -1951,13 +1968,14 @@ async function projCrossApply(){
  const cLocal=new THREE.Vector3(...comb.center).applyMatrix4(inv);
  const savedFace=JSON.parse(JSON.stringify(anchor.face));
  savedFace.center=[cLocal.x,-cLocal.y,-cLocal.z];
- savedFace.crossW=comb.W;savedFace.crossH=comb.H;
+ const[cw,ch]=projCrossStickerSize(comb);
+ savedFace.crossW=cw;savedFace.crossH=ch;
  const pnClean=String(sel.pn).replace(/\s+copy(\s+\d+)?$/i,'').replace(/\.dat$/i,'');
  const known=BASES.find(b=>b[0].toLowerCase()===pnClean.toLowerCase());
  const img=projImg;
  const keepSel=projSel;projSel=sel;const pseudo=known?null:projPseudoBase();projSel=keepSel;
  items.push({blob:img.blob,name:img.name,base:known?known[0]+'tex.dat':pnClean+'tex.dat',
-  match:'跨件整张覆盖 · '+projCross.map(c=>c.it.pn).join('+')+' · '+(comb.W*0.4).toFixed(1)+'×'+(comb.H*0.4).toFixed(1)+'mm 不切分盖缝',
+  match:'跨件整张覆盖 · '+projCross.map(c=>c.it.pn).join('+')+' · '+(cw*0.4).toFixed(1)+'×'+(ch*0.4).toFixed(1)+'mm 不切分盖缝',
   custom:{pn:sel.pn,knownBase:known?known[0]+'tex.dat':null,pseudo,
    placement:sel.inst&&sel.inst.mLdr?{pn:sel.inst.pn||sel.pn,mLdr:sel.inst.mLdr.slice(),color:sel.inst.color}:null,
    texDat:(name)=>{const ks=projSel,kf=projFace,kr=projRot,ki=projImg,ksx=projStretchX,ksy=projStretchY;
@@ -2108,9 +2126,9 @@ $('projImgFile').onchange=async e=>{
   projStatus(peOpen?'贴纸图已载入':'贴纸图已载入。外面不能贴：点零件进入再贴');};
  img.src=url;
 };
-$('projScale').oninput=e=>{projScale=+e.target.value;$('projScaleVal').textContent=projScale+'%';projUpdatePreview()};
-$('projStretchX').oninput=e=>{projStretchX=+e.target.value;projSyncStretchControls();projUpdatePreview()};
-$('projStretchY').oninput=e=>{projStretchY=+e.target.value;projSyncStretchControls();projUpdatePreview()};
+$('projScale').oninput=e=>{projScale=+e.target.value;$('projScaleVal').textContent=projScale+'%';if(projCrossMode&&peOpen){projCrossPreview();peSyncPreview();peSyncControls(true);}else projUpdatePreview()};
+$('projStretchX').oninput=e=>{projStretchX=+e.target.value;projSyncStretchControls();if(projCrossMode&&peOpen){projCrossPreview();peSyncPreview();}else projUpdatePreview()};
+$('projStretchY').oninput=e=>{projStretchY=+e.target.value;projSyncStretchControls();if(projCrossMode&&peOpen){projCrossPreview();peSyncPreview();}else projUpdatePreview()};
 $('projStretchFit').onclick=()=>projStretchToFace();
 $('projStretchReset').onclick=()=>projResetStretch();
 $('projRotate').onclick=()=>{projAngle+=90;projUpdatePreview()};
@@ -2233,12 +2251,13 @@ function peRenderLib(){
 }
 function peSetMultiUI(multi){
  const hide=(id,on)=>{const el=$(id);if(!el)return;const row=el.closest('.scaleRow,.btnRow')||el;row.style.display=on?'none':'';};
- ['peScale','peStretchX','peStretchY','peAngle'].forEach(id=>hide(id,multi));
- hide('peStretchFit',multi);hide('peRotate',multi);hide('peSaveTpl',multi);hide('peCrossBtn',multi);
+ hide('peAngle',multi);
+ hide('peRotate',multi);hide('peSaveTpl',multi);hide('peCrossBtn',multi);
+ const fit=$('peStretchFit');if(fit)fit.textContent=multi?'拉满所选零件':'拉满整面';
  const cov=$('peCrossCover');if(cov)cov.style.display=multi?'':'none';
- const at=$('peAdjustTitle');if(at)at.innerHTML=multi?'<i>2</i>贴法':'<i>2</i>调整位置';
- const ah=$('peAdjustHint');if(ah)ah.textContent=multi?'跨件填充：贴纸顺每个零件形状填充对应部分，缝隙透出；整张覆盖：不干胶盖住缝隙。':'贴纸按刀模真实尺寸只贴这一个面，侧面不包过去，超出这个面裁掉。透明区不显示，只留图案。异形件可预先把贴图面存为模板（如 42531 外侧面已内置）：点同零件直接套模板，图片默认等比例装进模板框，刀模比框大等比例缩小；内容够不到顶/边时，用拉伸宽/高分别拉，或点「拉满整面」一键拉到四边。';
- const sh=$('peStageHint');if(sh)sh.textContent=multi?'拖空白转视角 · 右边选贴纸 · 填充或整张覆盖后返回模型':'拖贴纸移动 · 滚轮调大小 · 右边拉伸宽/高 · Alt+拖旋转 · 拖空白转视角 · 点零件其他面可换面';
+ const at=$('peAdjustTitle');if(at)at.innerHTML=multi?'<i>2</i>调整大小 / 拉伸':'<i>2</i>调整位置';
+ const ah=$('peAdjustHint');if(ah)ah.textContent=multi?'默认拉满所选零件范围：大小等比例缩放，拉伸宽/高分别拉，居中不变；点「拉满所选零件」回四边对齐。跨件填充顺每个零件形状填对应部分，缝隙透出；整张覆盖不干胶盖住缝隙。两种贴法都按调好的大小/拉伸。':'贴纸按刀模真实尺寸只贴这一个面，侧面不包过去，超出这个面裁掉。透明区不显示，只留图案。异形件可预先把贴图面存为模板（如 42531 外侧面已内置）：点同零件直接套模板，图片默认等比例装进模板框，刀模比框大等比例缩小；内容够不到顶/边时，用拉伸宽/高分别拉，或点「拉满整面」一键拉到四边。';
+ const sh=$('peStageHint');if(sh)sh.textContent=multi?'拖空白转视角 · 右边选贴纸、调大小/拉伸宽高 · 填充或整张覆盖后返回模型':'拖贴纸移动 · 滚轮调大小 · 右边拉伸宽/高 · Alt+拖旋转 · 拖空白转视角 · 点零件其他面可换面';
 }
 function peSyncControls(light){
  if(!peOpen)return;
@@ -2249,6 +2268,8 @@ function peSyncControls(light){
   const th=$('peThumb');
   if(projImg&&$('projImgThumb').src){th.src=$('projImgThumb').src;th.style.display='block';}else th.style.display='none';
   $('peConfirm').textContent='跨件填充，返回模型';$('peConfirmTop').textContent='跨件填充，返回模型';
+  projSyncStretchControls();
+  $('peScale').value=projScale;$('peScaleVal').textContent=projScale+'%';
   if(!light)peRenderLib();
   return;
  }
@@ -2273,6 +2294,7 @@ function peOpenEditor(){
   if(projCross.length<2)return;
   peInit();
   peSnapshot={multi:true,img:projImg,libSel:projLibSel};
+  projScale=100;projStretchX=100;projStretchY=100;
   while(peGroup.children.length){const ch=peGroup.children[0];peGroup.remove(ch);
    ch.traverse(o=>{if(o.material)o.material.dispose();if(o.userData.ownGeo&&o.geometry)o.geometry.dispose();});}
   pePreview=null;peMesh=null;
@@ -2418,9 +2440,9 @@ $('peCrossBtn').onclick=()=>{
  projStatus('多选开：依次点要一起贴的零件（再点一次取消），选好点「进入所选零件贴」进去贴');
 };
 $('peImgBtn').onclick=()=>$('projImgFile').click();
-$('peScale').oninput=e=>{projScale=+e.target.value;$('peScaleVal').textContent=projScale+'%';projUpdatePreview();};
-$('peStretchX').oninput=e=>{projStretchX=+e.target.value;projSyncStretchControls();projUpdatePreview();};
-$('peStretchY').oninput=e=>{projStretchY=+e.target.value;projSyncStretchControls();projUpdatePreview();};
+$('peScale').oninput=e=>{projScale=+e.target.value;$('peScaleVal').textContent=projScale+'%';if(projCrossMode){projCrossPreview();peSyncPreview();}else projUpdatePreview();};
+$('peStretchX').oninput=e=>{projStretchX=+e.target.value;projSyncStretchControls();if(projCrossMode){projCrossPreview();peSyncPreview();}else projUpdatePreview();};
+$('peStretchY').oninput=e=>{projStretchY=+e.target.value;projSyncStretchControls();if(projCrossMode){projCrossPreview();peSyncPreview();}else projUpdatePreview();};
 $('peStretchFit').onclick=()=>projStretchToFace();
 $('peStretchReset').onclick=()=>projResetStretch();
 $('peAngle').oninput=e=>{projRot=0;projAngle=+e.target.value;$('peAngleVal').textContent=projAngle+'°';projUpdatePreview();};
