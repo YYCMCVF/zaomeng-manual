@@ -907,7 +907,7 @@ function ensureProjLibs(){
   if(!window.THREE)await loadScript('/vendor/three.min.js');
   if(!window.pako)await loadScript('/vendor/pako.min.js');
   if(!window.IO_PRIMS_B64)await loadScript('sticker-io-data.js?v=1');
-  if(typeof buildMpDataFromIo==='undefined')await loadScript('sticker-io.js?v=6');
+  if(typeof buildMpDataFromIo==='undefined')await loadScript('sticker-io.js?v=7');
  })();
  return projLibs;
 }
