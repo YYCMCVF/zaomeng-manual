@@ -1283,7 +1283,7 @@ function projComputeFace(it,lp,ln,hitFaceIdx){
  // 平面面（法向基本一致）再判定四角自动对齐：矩形和梯形都算（梯形填充率
  // 约0.8，旧门槛0.86把它排除了，所以GT一直没自动对齐）；圆面靠最长直边
  // 排除，圆贴保持刀模真实尺寸。异形曲面只转方向轴，尺寸保持刀模真实尺寸。
- let planarRect=false,rectFill=0,longEdgeRatio=0;
+ let planarRect=false,rectFill=0,longEdgeRatio=0,alignMode='none',bottomAngDeg=null;
  if(faceTris.length&&near.length>=4){
   let triArea=0,minDotN=1;
   const seedNv=(()=>{const a=P(idx[faceTris[0]*3]),b=P(idx[faceTris[0]*3+1]),c=P(idx[faceTris[0]*3+2]);
@@ -1327,12 +1327,14 @@ function projComputeFace(it,lp,ln,hitFaceIdx){
   faceTris.forEach(t=>{const vs=[0,1,2].map(k=>P(idx[t*3+k]));
    for(let k=0;k<3;k++){const a=vs[k],b=vs[(k+1)%3],ek=ekey(a,b);
     edgeCount.set(ek,(edgeCount.get(ek)||0)+1);
-    if(!edgeVec.has(ek))edgeVec.set(ek,[b[0]-a[0],b[1]-a[1],b[2]-a[2]]);}});
+    if(!edgeVec.has(ek))edgeVec.set(ek,{a,e:[b[0]-a[0],b[1]-a[1],b[2]-a[2]]});}});
   const bedges=[];let wSum=0;
-  edgeCount.forEach((cnt,ek)=>{if(cnt!==1)return;const e=edgeVec.get(ek);
+  edgeCount.forEach((cnt,ek)=>{if(cnt!==1)return;const{a,e}=edgeVec.get(ek);
    const du=e[0]*u[0]+e[1]*u[1]+e[2]*u[2],dv=e[0]*v[0]+e[1]*v[1]+e[2]*v[2];
    const len=Math.hypot(du,dv);if(len<2)return;
-   bedges.push({ang:Math.atan2(dv,du),w:len*len});wSum+=len*len;});
+   const pu1=a[0]*u[0]+a[1]*u[1]+a[2]*u[2],pv1=a[0]*v[0]+a[1]*v[1]+a[2]*v[2];
+   bedges.push({ang:Math.atan2(dv,du),w:len*len,len,pu1,pv1,pu2:pu1+du,pv2:pv1+dv});
+   wSum+=len*len;});
   let alignAng=0,alignScore=0;
   if(wSum>0){
    for(let d=0;d<90;d+=0.25){const th=d*Math.PI/180;let sc=0;
@@ -1343,7 +1345,52 @@ function projComputeFace(it,lp,ln,hitFaceIdx){
     for(const e of bedges)sc+=e.w*Math.cos(4*(e.ang-th));
     if(sc>alignScore){alignScore=sc;alignAng=th;}}
   }
-  const alignStrength=wSum>0?alignScore/wSum:0;
+  let alignStrength=wSum>0?alignScore/wSum:0;
+  // 底边基准（GT梯形面教训）：上面的方向轴是所有边界边的加权平均，
+  // 梯形斜顶边又长又斜，会把贴纸带偏（实测偏约7°，底边不平行、
+  // RACE TEAM被裁）。贴纸方向只能以零件底边为基准：找面最下面那条
+  // 长直边（可由几段共线边拼成），u转到与它完全平行，再按旋转后的
+  // 面外接矩形定贴纸四角。找不到合格底边（拱面/圆面）才用平均法。
+  {
+   const puAll=near.map(q=>q.pu),pvAll=near.map(q=>q.pv);
+   const puMn=Math.min(...puAll),puMx=Math.max(...puAll);
+   const pvMn=Math.min(...pvAll),pvMx=Math.max(...pvAll);
+   const puRange=puMx-puMn,pvRange=pvMx-pvMn;
+   const normPi=a=>{while(a>Math.PI/2)a-=Math.PI;while(a<=-Math.PI/2)a+=Math.PI;return a;};
+   const cand=bedges.filter(e=>{
+    const ang=normPi(e.ang);
+    if(Math.abs(ang)>40*Math.PI/180)return false; // 接近横向，排除侧边
+    const midPv=(e.pv1+e.pv2)/2;
+    if(midPv<pvMn+0.35*pvRange)return false; // 在面下部，排除斜顶边
+    // 触底不能逐段判：底边被三角面切成几段时，靠斜顶一侧的段
+    // 在当前倾斜坐标系里离面底还远，逐段判会把它们全滤掉。
+    return true;});
+   const groups=[];
+   for(const e of cand){
+    const ang=normPi(e.ang);
+    let g=groups.find(g=>Math.abs(normPi(ang-g.ang))<2*Math.PI/180&&
+     Math.abs((e.pv1+e.pv2)/2-((g.pv1+g.pv2)/2+Math.tan(g.ang)*((e.pu1+e.pu2)/2-(g.pu1+g.pu2)/2)))<2);
+    if(!g){g={ang,edges:[],pu1:e.pu1,pv1:e.pv1,pu2:e.pu2,pv2:e.pv2};groups.push(g);}
+    g.edges.push(e);
+   }
+   let bestG=null;
+   for(const g of groups){
+    const ca=Math.cos(g.ang),sa=Math.sin(g.ang);
+    let mn=1e18,mx=-1e18,wAng=0,wLen=0;
+    for(const e of g.edges){
+     for(const[pu2,pv2]of[[e.pu1,e.pv1],[e.pu2,e.pv2]]){
+      const pr=pu2*ca+pv2*sa;mn=Math.min(mn,pr);mx=Math.max(mx,pr);}
+     wAng+=normPi(e.ang)*e.len;wLen+=e.len;}
+    g.span=mx-mn;g.ang=wLen?wAng/wLen:g.ang;
+    g.maxPv=Math.max(...g.edges.flatMap(e=>[e.pv1,e.pv2]));
+    if(g.maxPv<pvMx-0.08*pvRange)continue; // 整组要触到面底
+    if(!bestG||g.span>bestG.span)bestG=g;
+   }
+   if(bestG&&puRange>0&&bestG.span>=0.55*puRange){
+    alignAng=bestG.ang;alignStrength=1;alignMode='bottom';
+    bottomAngDeg=bestG.ang*180/Math.PI;
+   }else if(alignStrength>=0.18)alignMode='edge-average';
+  }
   if(best&&best.rw>=8&&best.rh>=8){
    rectFill=Math.min(1,triArea/best.area);
    // 方向轴对齐零件边：圆面等无主方向（强度低）不转，保持原样
@@ -1373,7 +1420,7 @@ function projComputeFace(it,lp,ln,hitFaceIdx){
  const dv=cv-(centerL[0]*v[0]+centerL[1]*v[1]+centerL[2]*v[2]);
  const center=[centerL[0]+u[0]*du+v[0]*dv,centerL[1]+u[1]*du+v[1]*dv,centerL[2]+u[2]*du+v[2]*dv];
  const faceName=Math.abs(nL[1])>0.9?(nL[1]<0?'顶面':'底面'):Math.abs(nL[2])>0.9?(nL[2]>0?'正面':'背面'):Math.abs(nL[0])>0.9?(nL[0]>0?'右侧面':'左侧面'):'斜面';
- projFace={center,n:nL,u,v,faceW:Math.max(faceW,4),faceH:Math.max(faceH,4),faceName,seedTri:hitFaceIdx,planarRect,rectFill,longEdgeRatio};
+ projFace={center,n:nL,u,v,faceW:Math.max(faceW,4),faceH:Math.max(faceH,4),faceName,seedTri:hitFaceIdx,planarRect,rectFill,longEdgeRatio,alignMode,bottomAngDeg};
  {const rot=new THREE.Matrix3().getNormalMatrix(it.mesh.matrixWorld);
   const toW=a=>{const m=[a[0],-a[1],-a[2]];const vv=new THREE.Vector3(m[0],m[1],m[2]).applyMatrix3(rot).normalize();return[vv.x,vv.y,vv.z]};
   const cMp=[center[0],-center[1],-center[2]];
