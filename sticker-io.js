@@ -225,15 +225,63 @@ function weldIndexed(pos, nrm, idx) {
 /**
  * 展平一个零件；超过 VERTEX_BUDGET 的（柔性软管等）做顶点聚类抽稀，压制 mpdata 体积。
  */
+
+/**
+ * 全几何位置焊接 + 平滑法线（软管修复 2026-12-25）。
+ * 71949 软管原始 33.8 万面/84.6 万顶点（按位置焊接后 19.6 万顶点），
+ * 旧顶点聚类抽稀压到 2.5-4.3 万面会压碎波纹管壁（用户截图红/绿软管破损），
+ * 边折叠 QEM 同样会把 263 个独立波纹环压成线圈（实测）。
+ * show3d 完整是因为其 mpdata 软管经离线处理保留波纹；浏览器直读 IO 时
+ * 最可靠的是保留全几何：只按位置焊接去重、法线按面面积加权重算平滑，
+ * 面数不变、管壁完整。渲染端 hose 用 p.nrm，这里给的就是平滑法线。
+ */
+function weldSmoothFull(pos, idx) {
+  const map = new Map(), op = [], on = [];
+  const remap = new Int32Array(pos.length / 3);
+  for (let v = 0; v < pos.length / 3; v++) {
+    const x = pos[v * 3], y = pos[v * 3 + 1], z = pos[v * 3 + 2];
+    const key = x + ',' + y + ',' + z;
+    let m = map.get(key);
+    if (m === undefined) { m = op.length / 3; map.set(key, m); op.push(x, y, z); on.push(0, 0, 0); }
+    remap[v] = m;
+  }
+  const oi = [];
+  for (let t = 0; t < idx.length; t += 3) {
+    const a = remap[idx[t]], b = remap[idx[t + 1]], c = remap[idx[t + 2]];
+    if (a === b || b === c || a === c) continue;
+    oi.push(a, b, c);
+    const ax = op[a * 3], ay = op[a * 3 + 1], az = op[a * 3 + 2];
+    const ux = op[b * 3] - ax, uy = op[b * 3 + 1] - ay, uz = op[b * 3 + 2] - az;
+    const vx = op[c * 3] - ax, vy = op[c * 3 + 1] - ay, vz = op[c * 3 + 2] - az;
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    on[a * 3] += nx; on[a * 3 + 1] += ny; on[a * 3 + 2] += nz;
+    on[b * 3] += nx; on[b * 3 + 1] += ny; on[b * 3 + 2] += nz;
+    on[c * 3] += nx; on[c * 3 + 1] += ny; on[c * 3 + 2] += nz;
+  }
+  for (let i = 0; i < on.length; i += 3) {
+    const l = Math.hypot(on[i], on[i + 1], on[i + 2]) || 1;
+    on[i] = Math.round(on[i] / l * 1000) / 1000;
+    on[i + 1] = Math.round(on[i + 1] / l * 1000) / 1000;
+    on[i + 2] = Math.round(on[i + 2] / l * 1000) / 1000;
+  }
+  return { pos: op, nrm: on, idx: oi };
+}
+
 function flattenWithBudget(sections, name) {
   let g = null;
   try { g = flattenGeometry(sections, name); } catch (e) { g = null; }
   if (g && g.pos.length / 3 > VERTEX_BUDGET) {
     try {
-      const d = decimateToTarget(g, DECIMATE_TARGET);
-      const w = weldIndexed(d.pos, d.nrm, d.idx);
-      g = { pn: g.pn, pos: w.pos, nrm: w.nrm, idx: w.idx, edge: g.edge, texTris: g.texTris };
-    } catch (e) { /* 抽稀异常则退回原始几何 */ }
+      if (g.idx.length / 3 <= 600000) {
+        // 软管等超大件保留全几何（见 weldSmoothFull 说明），不抽稀不破管壁
+        const w = weldSmoothFull(g.pos, g.idx);
+        g = { pn: g.pn, pos: w.pos, nrm: w.nrm, idx: w.idx, edge: g.edge, texTris: g.texTris };
+      } else {
+        const d = decimateToTarget(g, 120000);
+        const w = weldSmoothFull(d.pos, d.idx);
+        g = { pn: g.pn, pos: w.pos, nrm: w.nrm, idx: w.idx, edge: g.edge, texTris: g.texTris };
+      }
+    } catch (e) { /* 处理异常则退回原始几何 */ }
   }
   return g;
 }
@@ -755,7 +803,7 @@ function buildMpDataFromIo(entries, opts) {
     }
     if (!geo) { chunkIndex[key] = null; return; }
     try { geo.print = bakePrint(sections, key, geo); } catch(e) { geo.print = null; }
-    const chunks = splitChunks(geo, 60000);
+    const chunks = splitChunks(geo, 320000);
     const list = [];
     chunks.forEach(function (c) {
       const e7 = [];
