@@ -327,6 +327,43 @@ function setupLinkage(){
       it.link={type:'shaft',center:midCenter,ratio:midRatio};
     }
   });
+  /* ---- 黄色橡皮筋传动：3713（中间轴，midRatio 倍）→ 橡皮筋 → 57519 ----
+     橡皮筋套在 57519 后面轮毂上（中心线半径 40.5），3713 槽中心线半径 9.08，
+     开式带同向传动，57519 角速度 = midRatio×9.08/40.5；57519 同轴的
+     87083/65416 一起转。橡皮筋本体材料沿环路行走（深色标记段可见移动）。 */
+  var bandItem=null,pulleyItem=null;
+  meshes.forEach(function(it){
+    if(it.pn==='rb-57519-3713.dat'&&it.part&&it.part.band)bandItem=it;
+    if(it.pn==='57519.dat')pulleyItem=it;
+  });
+  if(bandItem&&pulleyItem&&midCenter){
+    var bandRatio=midRatio*9.08/40.5;
+    meshes.forEach(function(it){
+      if(it.link)return;
+      if((it.pn==='57519.dat'||it.pn==='87083.dat'||it.pn==='65416.dat')&&
+         Math.hypot(it.base[0]-pulleyItem.base[0],it.base[1]-pulleyItem.base[1])<2){
+        it.link={type:'shaft',center:[pulleyItem.base[0],pulleyItem.base[1]],ratio:bandRatio};
+      }
+    });
+    var bp=bandItem.part.band.path,bper=bandItem.part.band.per;
+    var bcum=[0];
+    for(var bi2=1;bi2<=bp.length;bi2++){
+      var bq0=bp[bi2-1],bq1=bp[bi2%bp.length];
+      bcum.push(bcum[bi2-1]+Math.hypot(bq1[0]-bq0[0],bq1[1]-bq0[1],bq1[2]-bq0[2]));
+    }
+    var bpos=bandItem.mesh.geometry.attributes.position;
+    var bnrm=bandItem.mesh.geometry.attributes.normal;
+    var boff=new Float32Array(bpos.count*3);
+    for(var bv=0;bv<bpos.count;bv++){
+      var bring=Math.floor(bv/bper)%bp.length;
+      boff[bv*3]=bpos.array[bv*3]-bp[bring][0];
+      boff[bv*3+1]=bpos.array[bv*3+1]-bp[bring][1];
+      boff[bv*3+2]=bpos.array[bv*3+2]-bp[bring][2];
+    }
+    bandItem.link={type:'band',ratio:midRatio,rb:9.08,path:bp,per:bper,cum:bcum,
+      total:bcum[bp.length],off:boff,nrm0:new Float32Array(bnrm.array),
+      pulleyRatio:bandRatio};
+  }
   // 链条环路：三个链轮的不等半径外切环路（下链轮半径 23、中间大链轮 33，
   // 与链节中心实测位置吻合），顺时针行走。外切线法线 n 满足 n·(B-A)=Ra-Rb。
   // 链节是刚性弦：原点是钩口中心，节体朝向下一节的原点（弦线方向），不是环路切线方向。
@@ -540,6 +577,34 @@ function updateLinkage(theta){
         .multiply(T.makeRotationZ(lk.ratio*theta))
         .multiply(T.makeTranslation(-lk.center[0],-lk.center[1],0))
         .multiply(it.origM);
+    }else if(lk.type==='band'){ // 橡皮筋材料沿环路行走：3713 表面线速度驱动，深色标记段随之移动
+      var travel=-lk.ratio*lk.rb*theta;
+      var bpath=lk.path,bcum2=lk.cum,btotal=lk.total;
+      var posAttr=it.mesh.geometry.attributes.position;
+      var nrmAttr=it.mesh.geometry.attributes.normal;
+      for(var bv2=0;bv2<posAttr.count;bv2++){
+        var bring2=Math.floor(bv2/lk.per)%bpath.length;
+        var bs=bcum2[bring2]+travel;
+        bs=((bs%btotal)+btotal)%btotal;
+        var blo=0,bhi=bpath.length-1;
+        while(blo<bhi){var bmid=(blo+bhi+1)>>1;if(bcum2[bmid]<=bs)blo=bmid;else bhi=bmid-1;}
+        var bp0=bpath[blo],bp1=bpath[(blo+1)%bpath.length];
+        var bseg=(bcum2[blo+1]-bcum2[blo])||1,bt=(bs-bcum2[blo])/bseg;
+        var bcx=bp0[0]+(bp1[0]-bp0[0])*bt,bcy=bp0[1]+(bp1[1]-bp0[1])*bt,bcz=bp0[2]+(bp1[2]-bp0[2])*bt;
+        var bo0=bpath[bring2],bo1=bpath[(bring2+1)%bpath.length];
+        var bang=Math.atan2(bp1[1]-bp0[1],bp1[0]-bp0[0])-Math.atan2(bo1[1]-bo0[1],bo1[0]-bo0[0]);
+        var bcos=Math.cos(bang),bsin=Math.sin(bang);
+        var box=lk.off[bv2*3],boy=lk.off[bv2*3+1];
+        posAttr.array[bv2*3]=bcx+box*bcos-boy*bsin;
+        posAttr.array[bv2*3+1]=bcy+box*bsin+boy*bcos;
+        posAttr.array[bv2*3+2]=bcz+lk.off[bv2*3+2];
+        var bnx=lk.nrm0[bv2*3],bny=lk.nrm0[bv2*3+1];
+        nrmAttr.array[bv2*3]=bnx*bcos-bny*bsin;
+        nrmAttr.array[bv2*3+1]=bnx*bsin+bny*bcos;
+        nrmAttr.array[bv2*3+2]=lk.nrm0[bv2*3+2];
+      }
+      posAttr.needsUpdate=true;nrmAttr.needsUpdate=true;
+      M.copy(it.origM);
     }else if(lk.type==='chain'){ // 链节沿三链轮环路行走（下轴 -0.64 倍，顺时针，线速度=0.64×环路半径与链轮同步）
       var cs=lk.s0+0.64*chainLoop.radius*theta;
       var cp=chainPointAt(cs),np=chainPointAt(cs+lk.nextGap);
@@ -562,7 +627,9 @@ function updateLinkage(theta){
   window.__linkageDebug={theta:theta,linked:linkedItems.length,
     pistons:linkedItems.filter(function(i){return i.link.type==='piston';}).length,
     chain:linkedItems.filter(function(i){return i.link.type==='chain';}).length,
-    chainLoopTotal:chainLoop?chainLoop.total:0};
+    chainLoopTotal:chainLoop?chainLoop.total:0,
+    band:linkedItems.filter(function(i){return i.link.type==='band';}).length,
+    pulley:linkedItems.filter(function(i){return i.pn==='57519.dat'&&i.link;}).length};
 }
 function updateCam(){
   var dir=new THREE.Vector3(0.42,0.42,1).normalize();
@@ -691,7 +758,7 @@ function isMetalColor(c,code){
 }
 function isHosePart(part){
   var pn=String((part&&part.pn)||'');
-  if(/hose|tube|ribbed|flex|71949|71944|72853|57519|57539/i.test(pn))return true;
+  if(/hose|tube|ribbed|flex|71949|71944|72853|57519|57539|rb-57519-3713/i.test(pn))return true;
   // 无原生描边且面数极多的弯曲件（软管类）同样处理，避免自动补描边画乱
   return !(part&&part.edge&&part.edge.length)&&part&&part.idx&&part.idx.length/3>15000;
 }
@@ -726,6 +793,7 @@ function init(scene,product){
     var geo=new THREE.BufferGeometry();
     geo.addAttribute('position',new THREE.BufferAttribute(new Float32Array(p.pos),3));
     geo.addAttribute('normal',new THREE.BufferAttribute(isHosePart(p)&&p.nrm?new Float32Array(p.nrm):smoothNormals(p.pos,p.idx||[],40),3));
+    if(p.col)geo.addAttribute('color',new THREE.BufferAttribute(new Float32Array(p.col),3));
     geo.setIndex(new THREE.BufferAttribute(new Uint32Array(p.idx||[]),1));
     geoCache[pi]=geo;
   });
@@ -733,13 +801,14 @@ function init(scene,product){
     var geo=geoCache[inst.p];if(!geo)return;
     var c=(scene.colors&&scene.colors[inst.c])||{hex:'#B0B0B0',alpha:255};
     var hose=isHosePart(scene.parts[inst.p]);
-    var key=inst.c+'_'+(c.alpha<255?'t':'o')+(hose?'_hose':'');
+    var vcol=!!(scene.parts[inst.p]&&scene.parts[inst.p].col);
+    var key=inst.c+'_'+(c.alpha<255?'t':'o')+(hose?'_hose':'')+(vcol?'_vc':'');
     if(!matCache[key]){
       var metal=isMetalColor(c,inst.c)&&!(c.alpha<255);
       var silver=metal&&isSilverColor(c,inst.c);
       var gold=metal&&isGoldColor(c,inst.c);
       var black=!metal&&/^black$/i.test(String(c.name||''));
-      matCache[key]=new THREE.MeshStandardMaterial({color:silver?'#C9CDD2':gold?'#C9971F':black?'#101012':c.hex,
+      matCache[key]=new THREE.MeshStandardMaterial({color:vcol?'#ffffff':silver?'#C9CDD2':gold?'#C9971F':black?'#101012':c.hex,vertexColors:vcol,
         roughness:silver?0.08:gold?0.14:metal?0.16:black?0.18:hose?0.68:0.28,metalness:metal?0.92:0,
         envMap:(metal||black||hose)?studioEnv:null,envMapIntensity:silver?1.9:gold?1.6:metal?1.45:black?0.6:hose?0.28:0,
         transparent:c.alpha<255,opacity:c.alpha<255?Math.max(0.25,c.alpha/255):1,side:hose?THREE.DoubleSide:THREE.FrontSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1});
@@ -796,7 +865,7 @@ function init(scene,product){
     var dx=m[3]-center.x,dy=m[7]-center.y,dz=m[11]-center.z;
     var len=Math.sqrt(dx*dx+dy*dy+dz*dz)||1;
     var pseudo=((idx*2654435761)%1000)/1000;
-    meshes.push({mesh:mesh,edge:edge,print:printMesh,idx:idx,col:inst.c,pn:(scene.parts[inst.p]||{}).pn||'',origM:mesh.matrix.clone(),link:null,base:[m[3],m[7],m[11]],
+    meshes.push({mesh:mesh,edge:edge,print:printMesh,idx:idx,col:inst.c,pn:(scene.parts[inst.p]||{}).pn||'',part:scene.parts[inst.p]||null,origM:mesh.matrix.clone(),link:null,base:[m[3],m[7],m[11]],
       dir:[dx/len*(0.35+pseudo*0.65),dy/len*(0.35+pseudo*0.65),dz/len*(0.35+pseudo*0.65)],
       lift:0.25+pseudo*0.9});
   });
