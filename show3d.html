@@ -12,7 +12,9 @@
 window.__mpState={loaded:0,total:0,fromCache:false,stage:'下载模型'};
 window.__mpPromise=(function(){
   var no=decodeURIComponent((location.search.match(/no=([^&]+)/)||[])[1]||'1');
-  var url='/api/products/'+encodeURIComponent(no)+'/mpdata.json.gz';
+  var base='/api/products/'+encodeURIComponent(no)+'/mpdata.json.gz';
+  var url=base;
+  var CACHE='show3d-v7';
   function stream(res){
     var total=parseInt(res.headers.get('content-length')||'0',10);
     window.__mpState.total=total;
@@ -30,22 +32,36 @@ window.__mpPromise=(function(){
     return fetch(url).then(function(res){
       if(!res.ok)throw new Error('HTTP '+res.status);
       return stream(res).then(function(buf){
-        if(window.caches){caches.open('show3d-v6').then(function(c){
+        if(window.caches){caches.open(CACHE).then(function(c){
           c.put(url,new Response(buf.slice(0),{headers:{'Content-Type':'application/gzip'}}));
         }).catch(function(){});}
         return buf;});
     });
   }
-  if(window.caches){
-    return caches.open('show3d-v6').then(function(c){return c.match(url);})
-      .then(function(hit){
-        if(hit){window.__mpState.fromCache=true;window.__mpState.stage='读取本地缓存';
-          return hit.arrayBuffer().then(function(b){
-            window.__mpState.loaded=window.__mpState.total=b.byteLength;return b;});}
-        return download();
-      }).catch(function(){return download();});
+  function load(){
+    if(window.caches){
+      return caches.open(CACHE).then(function(c){return c.match(url);})
+        .then(function(hit){
+          if(hit){window.__mpState.fromCache=true;window.__mpState.stage='读取本地缓存';
+            return hit.arrayBuffer().then(function(b){
+              window.__mpState.loaded=window.__mpState.total=b.byteLength;return b;});}
+          return download();
+        }).catch(function(){return download();});
+    }
+    return download();
   }
-  return download();
+  /* 先拿产品 updatedAt 当模型版本号：产品更新后旧 Cache Storage 不再命中，
+     避免换了贴纸/模型还一直显示旧版。清掉旧版缓存名。 */
+  if(window.caches&&caches.keys){caches.keys().then(function(ks){
+    ks.forEach(function(k){if(k.indexOf('show3d-')===0&&k!==CACHE)caches.delete(k);});
+  }).catch(function(){});}
+  return fetch('/api/products/'+encodeURIComponent(no)+'.json',{cache:'no-cache'})
+    .then(function(r){return r.ok?r.json():null;})
+    .then(function(j){
+      var v=j&&j.data&&j.data.updatedAt;
+      if(v)url=base+'?v='+encodeURIComponent(v);
+      return load();
+    }).catch(function(){return load();});
 })();
 </script>
 <style>
