@@ -112,11 +112,11 @@ body[data-stage-bg=dark] .peStage{background:#3a3d42}
  <div class="stage">
   <div id="projectPanel" class="only-project">
    <canvas id="projCanvas"></canvas>
-   <div class="emptyStage" id="projEmpty"><b>导入项目 .io</b><span>3D 展示后点击零件，贴纸贴到你点的那个面</span></div>
+   <div class="emptyStage" id="projEmpty"><b>导入项目 .io</b><span>3D 展示后点单个零件进入贴，或多选多个零件一起进入贴</span></div>
    <div id="projDrop">＋ 导入 .io 文件（拖到舞台也可以）</div>
    <button id="stageBgToggle" title="浅色零件看不清时切深灰底">底色：白底</button>
    <input type="file" id="projIoFile" accept=".io" hidden>
-   <div class="stageHint">点模型零件 → 进入该零件界面选透明贴纸 · 贴好确认返回模型 · 拖其他处旋转视角</div>
+   <div class="stageHint">外面只选零件：点单个零件直接进入贴 · 多选开后点多个，再点「进入所选零件贴」· 拖动旋转视角</div>
   </div>
   <div id="listStage" class="only-list">
    <div id="drop">把贴纸图片 / .ai 整版文件拖到这里，或点击选择（可多张）</div>
@@ -127,14 +127,18 @@ body[data-stage-bg=dark] .peStage{background:#3a3d42}
  <aside>
   <section class="only-project">
    <h2><i>1</i>选零件</h2>
-   <p id="projSel">还没导入 IO。导入后在左边 3D 里点击要贴的零件。</p>
+   <p id="projSel">还没导入 IO。导入后在左边 3D 里点单个零件进入贴，或开多选选多个。</p>
+   <button class="btn" id="projCrossToggle">多选零件：关</button>
+   <button class="btn primary" id="projEnterCross" disabled>进入所选零件贴（先多选至少 2 个）</button>
+   <button class="btn" id="projCrossClear">清空多选</button>
+   <p class="small">外面只选零件、旋转看模型，不能贴。点单个零件直接进零件界面；多选时依次点要一起贴的零件（再点一次取消），选好点上面按钮进去贴。</p>
   </section>
-  <section class="only-project">
+  <section class="only-project" style="display:none" aria-hidden="true">
    <h2><i>2</i>贴纸图库</h2>
    <button class="btn primary" id="projSheetBtn">上传 AI 整版贴纸（按刀模自动裁切）</button>
    <input type="file" id="projSheetFile" accept="image/*,.ai,.pdf,application/pdf" multiple hidden>
    <label>整版宽度 mm（传 .ai 自动读，不用填）<input id="projSheetW" type="number" value="197.7" step="0.1"></label>
-   <p class="small">可直接上传 <b>.ai 文件</b>，自动读文件里的真实尺寸，不用填宽度；传 PNG/JPG 图片才需要填整版宽度。整版拖到左边舞台也可以。刀模请固定在 AI 第一个图层（图层名含「刀模」最好）：自动用刀模形状做剪贴蒙版，出血（刀模外 2–3mm）切掉、不串隔壁贴纸，每张按刀模尺寸建画布、导出 300dpi PNG 进图库。<b>点选一张，再点左边零件，直接贴上</b>（贴纸按刀模真实尺寸对位到你点的那一面，透明区不显示）。</p>
+   <p class="small">可直接上传 <b>.ai 文件</b>，自动读文件里的真实尺寸，不用填宽度；传 PNG/JPG 图片才需要填整版宽度。整版拖到左边舞台也可以。刀模请固定在 AI 第一个图层（图层名含「刀模」最好）：自动用刀模形状做剪贴蒙版，出血（刀模外 2–3mm）切掉、不串隔壁贴纸，每张按刀模尺寸建画布、导出 300dpi PNG 进图库。贴纸只在零件界面里选和贴（贴纸按刀模真实尺寸对位到你点的那一面，透明区不显示）。</p>
    <div id="projLib" class="libGrid"><p class="small libEmpty">图库还空：上传 AI 整版贴纸图，自动裁切后出现在这里</p></div>
    <button class="btn" id="projLibExportAll" style="display:none">逐张导出透明 PNG（zip）</button>
    <button class="btn" id="projLibClear" style="display:none">清空图库</button>
@@ -147,17 +151,10 @@ body[data-stage-bg=dark] .peStage{background:#3a3d42}
    <div class="btnRow"><button class="btn" id="projStretchFit">拉满整面</button><button class="btn" id="projStretchReset">还原比例</button></div>
    <div class="scaleRow"><span>旋转</span><input type="range" id="projAngleRange" min="-180" max="180" value="0"><span id="projAngleVal">0°</span></div>
    <button class="btn" id="projRotate">旋转 90°</button>
-   <p class="small">平面件贴上自动对齐面四角，方向不对点「旋转 90°」；异形件按刀模真实尺寸只贴点击的那一个面，侧面不包过去。直接拖贴纸移动，滚轮调大小；拉伸宽/高分别拉，内容够不到顶就拉高或点「拉满整面」；调好点「贴到这个零件」。</p>
+   <p class="small">平面件贴上自动对齐面四角，方向不对点「旋转 90°」；异形件按刀模真实尺寸只贴点击的那一个面，侧面不包过去。直接拖贴纸移动，滚轮调大小；拉伸宽/高分别拉，内容够不到顶就拉高或点「拉满整面」；调好点「贴好，返回模型」。</p>
   </section>
   <section class="only-project">
-   <h2><i>3</i>贴上</h2>
-   <button class="btn primary" id="projApply">贴到这个零件</button>
-   <button class="btn" id="projCrossToggle">跨件模式：关</button>
-   <button class="btn primary" id="projCrossFill">跨件填充所选零件（顺形烘焙）</button>
-   <button class="btn" id="projCrossApply">跨件整张覆盖所选零件（不干胶盖缝）</button>
-   <button class="btn" id="projCrossClear">清空跨件选择</button>
-   <p class="small">跨件填充：点选多个零件，一张贴纸在每个零件上只贴点选的那个面、填充对应部分，侧面不包，缝隙透出；整张覆盖：不干胶非透明盖住缝隙。</p>
-   <h2 style="margin-top:14px"><i>✓</i>已贴清单（锁定）</h2>
+   <h2><i>✓</i>已贴清单（锁定）</h2>
    <div id="projList"><p class="small libEmpty">还没贴：贴上确认后锁定在这里，点其他零件不会消失，可逐张编辑/删</p></div>
   </section>
   <section class="only-list">
@@ -188,15 +185,16 @@ body[data-stage-bg=dark] .peStage{background:#3a3d42}
  <div class="peBody">
   <div class="peStage">
    <canvas id="peCanvas"></canvas>
-   <div class="stageHint">拖贴纸移动 · 滚轮调大小 · 右边拉伸宽/高 · Alt+拖旋转 · 拖空白转视角 · 点零件其他面可换面</div>
+   <div class="stageHint" id="peStageHint">拖贴纸移动 · 滚轮调大小 · 右边拉伸宽/高 · Alt+拖旋转 · 拖空白转视角 · 点零件其他面可换面</div>
   </div>
   <div class="peSide">
    <h3><i>1</i>选透明贴纸（对应这个零件的面）</h3>
    <button class="btn primary" id="peSheetBtn">上传 AI 整版贴纸（按刀模自动裁切）</button>
    <div id="peLib"><p class="small libEmpty">图库还空：上传 AI 整版贴纸，裁切后在这里选一张</p></div>
    <button class="btn" id="peImgBtn">或上传单张贴纸图</button>
+   <div class="btnRow"><button class="btn" id="peLibExportAll">逐张导出透明 PNG</button><button class="btn" id="peLibClear">清空图库</button></div>
    <img id="peThumb" style="display:none;width:100%;height:100px;object-fit:contain;border-radius:12px;border:1px solid #e6e6e6;background:repeating-conic-gradient(#eee 0 25%,#fff 0 50%) 0 0/16px 16px">
-   <h3><i>2</i>调整位置</h3>
+   <h3 id="peAdjustTitle"><i>2</i>调整位置</h3>
    <div class="scaleRow"><span>大小</span><input type="range" id="peScale" min="20" max="250" value="100"><span id="peScaleVal">100%</span></div>
    <div class="scaleRow"><span>拉伸宽</span><input type="range" id="peStretchX" min="20" max="300" value="100"><span id="peStretchXVal">100%</span></div>
    <div class="scaleRow"><span>拉伸高</span><input type="range" id="peStretchY" min="20" max="300" value="100"><span id="peStretchYVal">100%</span></div>
@@ -204,8 +202,9 @@ body[data-stage-bg=dark] .peStage{background:#3a3d42}
    <div class="scaleRow"><span>旋转</span><input type="range" id="peAngle" min="-180" max="180" value="0"><span id="peAngleVal">0°</span></div>
    <button class="btn" id="peRotate">旋转 90°</button>
    <button class="btn" id="peSaveTpl">把当前面存为模板（同零件下次自动套）</button>
-   <p class="small">贴纸按刀模真实尺寸只贴这一个面，侧面不包过去，超出这个面裁掉。透明区不显示，只留图案。异形件可预先把贴图面存为模板（如 42531 外侧面已内置）：点同零件直接套模板，图片默认等比例装进模板框，刀模比框大等比例缩小；内容够不到顶/边时，用拉伸宽/高分别拉，或点「拉满整面」一键拉到四边。</p>
+   <p class="small" id="peAdjustHint">贴纸按刀模真实尺寸只贴这一个面，侧面不包过去，超出这个面裁掉。透明区不显示，只留图案。异形件可预先把贴图面存为模板（如 42531 外侧面已内置）：点同零件直接套模板，图片默认等比例装进模板框，刀模比框大等比例缩小；内容够不到顶/边时，用拉伸宽/高分别拉，或点「拉满整面」一键拉到四边。</p>
    <button class="btn" id="peCrossBtn">这张贴纸要跨多个零件填充 →</button>
+   <button class="btn" id="peCrossCover" style="display:none">整张覆盖所选零件（不干胶盖缝）</button>
    <p id="peStatus"></p>
    <div class="peFoot">
     <button class="btn" id="peCancel">取消返回</button>
@@ -989,12 +988,7 @@ function projInitScene(){
   const t=c.clone().sub(ray.origin).dot(n)/denom;if(t<0)return null;
   return ray.origin.clone().addScaledVector(ray.direction,t);};
  canvas.addEventListener('pointerdown',e=>{drag=true;moved=0;lx=e.clientX;ly=e.clientY;canvas.setPointerCapture(e.pointerId);
-  stDrag=null;
-  if(e.pointerType!=='touch'&&hitSticker(e.clientX,e.clientY)){
-   const pt=planePoint(e.clientX,e.clientY);
-   if(pt)stDrag={mode:e.altKey?'rotate':'move',start:pt,off:projOff.slice(),angle:projAngle,
-    centerW:(()=>{const u=v3(projFace.world.u),v=v3(projFace.world.v);
-     return v3(projFace.world.center).addScaledVector(u,projOff[0]).addScaledVector(v,projOff[1]);})()};}});
+  stDrag=null;}); // 外面只旋转/选零件，不拖贴纸
  canvas.addEventListener('pointermove',e=>{if(!drag||e.pointerType==='touch')return;
   const dx=e.clientX-lx,dy=e.clientY-ly;moved+=Math.abs(dx)+Math.abs(dy);
   if(stDrag&&moved>2){
@@ -1013,18 +1007,12 @@ function projInitScene(){
     projUpdatePreview();}
   }else if(moved>4){projOrbit.az-=dx*0.009;projOrbit.pol=Math.max(0.12,Math.min(2.6,projOrbit.pol-dy*0.009));projUpdateCam()}
   lx=e.clientX;ly=e.clientY;});
- canvas.addEventListener('pointerup',e=>{const wasSticker=!!stDrag;drag=false;stDrag=null;
-  if(moved<=4&&e.pointerType!=='touch'&&!wasSticker)projPick(e.clientX,e.clientY);
-  else if(wasSticker&&moved>4)projStatus('位置已微调，点「贴到这个零件」确认');});
+ canvas.addEventListener('pointerup',e=>{drag=false;stDrag=null;
+  if(moved<=4&&e.pointerType!=='touch')projPick(e.clientX,e.clientY);});
  canvas.addEventListener('wheel',e=>{e.preventDefault();
-  if(hitSticker(e.clientX,e.clientY)){
-   projScale=Math.max(20,Math.min(250,Math.round(projScale*(e.deltaY<0?1.06:0.94))));
-   $('projScale').value=projScale;$('projScaleVal').textContent=projScale+'%';projUpdatePreview();
-  }else{projOrbit.dist=Math.max(projRadius*0.4,Math.min(projRadius*6,projOrbit.dist*(1+e.deltaY*0.0012)));projUpdateCam()}},{passive:false});
+  projOrbit.dist=Math.max(projRadius*0.4,Math.min(projRadius*6,projOrbit.dist*(1+e.deltaY*0.0012)));projUpdateCam();},{passive:false}); // 外面滚轮只缩放模型
  canvas.addEventListener('touchstart',e=>{if(e.touches.length===1){drag=true;moved=0;lx=e.touches[0].clientX;ly=e.touches[0].clientY;
-   stDrag=null;const t=e.touches[0];
-   if(hitSticker(t.clientX,t.clientY)){const pt=planePoint(t.clientX,t.clientY);
-    if(pt)stDrag={mode:'move',start:pt,off:projOff.slice(),angle:projAngle,centerW:null};}}
+   stDrag=null;}
   else if(e.touches.length===2){drag=false;pinch=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY)}},{passive:true});
  canvas.addEventListener('touchmove',e=>{if(e.touches.length===1&&drag){const t=e.touches[0];moved+=Math.abs(t.clientX-lx)+Math.abs(t.clientY-ly);
    if(stDrag){const pt=planePoint(t.clientX,t.clientY);
@@ -1114,7 +1102,7 @@ async function projImportIo(f){
   const base=f.name.replace(/\.io$/i,'').replace(/[^\w\-]/g,'');
   if(base)$('prefix').value=base.slice(0,16);
   let pr=0;data.parts.forEach(p=>{if(p.print)pr++});
-  projStatus('已导入 '+f.name+'：'+data.partCount+'个零件'+(pr?' · 移印'+pr+'件':'')+(data.missingParts?' · 缺件'+data.missingParts+'种':'')+'。点画面里的零件选中，再上传贴纸图。');
+  projStatus('已导入 '+f.name+'：'+data.partCount+'个零件'+(pr?' · 移印'+pr+'件':'')+(data.missingParts?' · 缺件'+data.missingParts+'种':'')+'。点单个零件进入贴，或开多选选多个再进入。');
   $('projSel').textContent='还没选零件：点画面里的零件';
  }catch(e){projStatus('导入失败：'+(e.message||e))}
 }
@@ -1151,8 +1139,8 @@ function projPick(cx,cy){
    const exist=projCross.findIndex(x=>x.it===it);
    if(exist>=0)projCross.splice(exist,1);else projCross.push({it,face:JSON.parse(JSON.stringify(projFace))});
    projItems.forEach(x=>{if(x.mesh.material.emissive)x.mesh.material.emissive.setHex(projCross.some(c=>c.it===x)?0x442200:0x000000)});
-   $('projSel').innerHTML='跨件模式：已选 <b>'+projCross.length+'</b> 个零件（'+projCross.map(c=>c.it.pn).join('、')+'）。上传一张贴纸图，点「跨件整张覆盖所选零件」，整张不切分盖住零件缝隙。';
-   projCrossPreview();return;
+   $('projSel').innerHTML='多选：已选 <b>'+projCross.length+'</b> 个零件（'+projCross.map(c=>c.it.pn).join('、')+'）。'+(projCross.length>=2?'点「进入所选零件贴」进去选贴纸。':'再选至少 1 个。');
+   projSyncEnterCross();return; // 外面只选，不预览贴纸
  }
  projItems.forEach(x=>{if(x.mesh.material.emissive)x.mesh.material.emissive.setHex(0x000000)});
  if(it.mesh.material.emissive)it.mesh.material.emissive.setHex(0x442200);
@@ -1810,13 +1798,15 @@ function projDeleteItem(i){
  (it._lockedMeshes||[]).forEach(projDisposeMesh);
  if(projEditing===i){projEditing=-1;projArmed=false;
   if(projPreview){projDisposeMesh(projPreview);projPreview=null;}
-  $('projApply').textContent='贴到这个零件';}
+  {const _pa=$('projApply');if(_pa)_pa.textContent='贴到这个零件';}}
  else if(projEditing>i)projEditing--;
  items.splice(i,1);render();
  projStatus('已删清单第 '+(i+1)+' 张，剩 '+items.length+' 张');
 }
 function projEditItem(i){
  const it=items[i];if(!it||!it.custom||!it.custom.proj)return;
+ if(projCrossMode){projCrossMode=false;projCross=[];projCrossPreviews.forEach(m=>projDisposeMesh(m));projCrossPreviews=[];
+  $('projCrossToggle').textContent='多选零件：关';$('projCrossToggle').classList.remove('on');projSyncEnterCross();}
  const pr=it.custom.proj;
  projDisposeMesh(it._lockedMesh);it._lockedMesh=null;
  projSel=pr.sel;projFace=JSON.parse(JSON.stringify(pr.face));
@@ -1824,12 +1814,13 @@ function projEditItem(i){
  projEditing=i;projArmed=true;
  projItems.forEach(x=>{if(x.mesh.material.emissive)x.mesh.material.emissive.setHex(x===projSel?0x442200:0x000000)});
  $('projSel').innerHTML='编辑清单第 '+(i+1)+' 张 · <b>'+projSel.pn+'</b> · '+projFace.faceName+'。拖动/滚轮/滑杆调整，点「确认修改」重新锁定。';
- $('projApply').textContent='确认修改（重新锁定）';
+ {const _pa=$('projApply');if(_pa)_pa.textContent='确认修改（重新锁定）';}
  projUpdatePreview();renderProjList();
  projStatus('正在编辑第 '+(i+1)+' 张，点其他零件不会跳转丢失，确认后重新锁定');
  peOpenEditor();
 }
 async function projApplySticker(){
+ if(!peOpen&&!projCrossMode){projStatus('外面不能贴：点零件进入零件界面再贴');return;}
  if(!projSel||!projFace){projStatus('先点选一个零件');return}
  if(!projImg){projStatus('先上传贴纸图');return}
  const pnClean=String(projSel.pn).replace(/\s+copy(\s+\d+)?$/i,'').replace(/\.dat$/i,'');
@@ -1854,11 +1845,11 @@ async function projApplySticker(){
  if(!projPreview)projUpdatePreview();
  item._lockedMesh=projPreview;projPreview=null;
  projArmed=false;projLibArmed=false;projEditing=-1;
- $('projApply').textContent='贴到这个零件';
+ {const _pa=$('projApply');if(_pa)_pa.textContent='贴到这个零件';}
  render();
  if(!editing&&img.libIndex!=null&&projLib[img.libIndex]){projLib[img.libIndex].used=(projLib[img.libIndex].used||0)+1;renderProjLib();}
- projStatus('已锁定贴到 '+sel.pn+' '+face.faceName+'，共 '+items.length+' 张。点其他零件不会消失；再贴从图库点选下一张，清单可逐张编辑。');
- peClose(true);
+ projStatus('已锁定贴到 '+sel.pn+' '+face.faceName+'，共 '+items.length+' 张。点其他零件不会消失；再贴点零件进入，清单可逐张编辑。');
+ if(!projCrossMode)peClose(true); // 跨件填充循环中不关界面，填完统一关
 }
 
 function projCrossRects(){
@@ -1899,7 +1890,7 @@ function projCrossCombined(){
 function projCrossPreview(){
  projCrossPreviews.forEach(m=>{m.parent&&m.parent.remove(m);m.geometry.dispose();m.material.map&&m.material.map.dispose();m.material.dispose();});
  projCrossPreviews=[];
- if(!projCrossMode||!projImg||projCross.length<2)return;
+ if(!peOpen||!projCrossMode||!projImg||projCross.length<2)return; // 只在零件界面预览
  const comb=projCrossCombined();if(!comb)return;
  const anchor=projCross[0];
  // world center -> anchor local mp coords
@@ -1916,6 +1907,7 @@ function projCrossPreview(){
  anchor.it.mesh.add(mesh);projCrossPreviews.push(mesh);
 }
 async function projCrossFill(){
+ if(!peOpen){projStatus('多选贴纸只能进零件界面贴：先点「进入所选零件贴」');return;}
  // 多零件填充：一张贴纸按完整尺寸，顺每个零件形状烘焙填充它对应的那部分。
  // 每个零件生成一个贴纸零件（清单逐张可编辑/删），图案跨件连续，缝隙透出零件原色。
  if(projCross.length<2){projStatus('跨件填充先点选至少2个零件');return}
@@ -1944,11 +1936,13 @@ async function projCrossFill(){
  }
  projCross=[];projCrossPreviews.forEach(m=>projDisposeMesh(m));projCrossPreviews=[];
  projItems.forEach(x=>{if(x.mesh.material.emissive)x.mesh.material.emissive.setHex(0x000000)});
- render();
+ projCrossMode=false;$('projCrossToggle').textContent='多选零件：关';$('projCrossToggle').classList.remove('on');projSyncEnterCross();
+ peClose(true);render();
  projStatus('跨件填充完成：'+parts.length+' 个零件各填对应部分，新增 '+(items.length-before)+' 张，共 '+items.length+' 张。图案顺零件形状，缝隙透出。');
 }
 async function projCrossApply(){
- if(projCross.length<2){projStatus('跨件模式先点选至少2个零件');return}
+ if(!peOpen){projStatus('多选贴纸只能进零件界面贴：先点「进入所选零件贴」');return;}
+ if(projCross.length<2){projStatus('先多选至少2个零件');return}
  if(!projImg){projStatus('先上传贴纸图');return}
  const comb=projCrossCombined();if(!comb)return;
  const anchor=projCross[0],sel=anchor.it;
@@ -1974,7 +1968,8 @@ async function projCrossApply(){
  crossItem._lockedMeshes=projCrossPreviews;projCrossPreviews=[];
  projArmed=false;projLibArmed=false;
  projCross=[];projItems.forEach(x=>{if(x.mesh.material.emissive)x.mesh.material.emissive.setHex(0x000000)});
- render();
+ projCrossMode=false;$('projCrossToggle').textContent='多选零件：关';$('projCrossToggle').classList.remove('on');projSyncEnterCross();
+ peClose(true);render();
  projStatus('跨件已锁定：一张贴纸盖住零件缝隙不切分，共 '+items.length+' 张。点其他零件不会消失，清单可删。');
 }
 function renderProjLib(){
@@ -2007,7 +2002,7 @@ async function projSheetImport(files){
   }catch(e){projStatus('读取失败 '+f.name+'：'+(e.message||e));}
  }
  renderProjLib();
- if(added)projStatus(aiInfo+'整版裁切 '+added+' 张进图库（共 '+projLib.length+' 张）。点选一张，再点左边零件，直接贴上。');
+ if(added)projStatus(aiInfo+'整版裁切 '+added+' 张进图库（共 '+projLib.length+' 张）。'+(peOpen?'在右边选一张贴到这个面。':'点零件进入零件界面选贴纸。'));
  else if(!usable.some(f=>true))projStatus('没识别到刀模');
  else if($('projStatus').textContent.indexOf('失败')<0)
   projStatus('没识别到刀模：请确认整版有橙色透明底或红刀模线');
@@ -2019,11 +2014,12 @@ function projLibPick(i){
  img.onload=async()=>{
   projImg={blob:it.blob,name:it.name,img,w:img.naturalWidth,h:img.naturalHeight,libIndex:i,mmW:it.mmW,mmH:it.mmH};
   $('projImgThumb').src=it.url;$('projImgThumb').style.display='inline-block';
-  if(projCrossMode){projCrossPreview();
-   projStatus('已选图库第 '+(i+1)+' 张。跨件模式：点选多个零件后点「跨件整张覆盖所选零件」');}
-  else if(projSel&&projFace){projAutoFit();projUpdatePreview();projLibArmed=false;projStatus(projFace.template?'已套模板面，图片默认等比例贴（刀模比框大已等比例缩小）：内容够不到顶就拉「拉伸高」或点「拉满整面」，调好点「贴到这个零件」':projFace.sizeOverride?'已自动居中贴满整面、四角对齐：方向不对点「旋转 90°」，调好点「贴到这个零件」':'按刀模真实尺寸只贴这一面：拖贴纸微调，调好点「贴到这个零件」');}
-  else projStatus('已选图库第 '+(i+1)+' 张（'+(it.mmW?it.mmW.toFixed(1)+'×'+it.mmH.toFixed(1)+'mm · ':'')+it.match.replace('自动匹配 ','')+'）。点左边要贴的零件，直接贴上。');
-  peSyncControls();peStatus('贴纸已贴合这个面，顺零件形状完整显示，拖动微调后确认返回模型');
+  if(projCrossMode&&peOpen){projCrossPreview();peSyncPreview();
+   peStatus('已选图库第 '+(i+1)+' 张：点「跨件填充，返回模型」顺形填充，或点「整张覆盖所选零件」盖缝');}
+  else if(!peOpen){projStatus('已选图库第 '+(i+1)+' 张。外面不能贴：点单个零件进入，或多选后点「进入所选零件贴」');}
+  else if(projSel&&projFace){projAutoFit();projUpdatePreview();projLibArmed=false;projStatus(projFace.template?'已套模板面，图片默认等比例贴（刀模比框大已等比例缩小）：内容够不到顶就拉「拉伸高」或点「拉满整面」，调好点「贴好，返回模型」':projFace.sizeOverride?'已自动居中贴满整面、四角对齐：方向不对点「旋转 90°」，调好点「贴好，返回模型」':'按刀模真实尺寸只贴这一面：拖贴纸微调，调好点「贴好，返回模型」');}
+  else projStatus('已选图库第 '+(i+1)+' 张。点左边零件进入零件界面再贴。');
+  peSyncControls();if(peOpen&&!projCrossMode)peStatus('贴纸已贴合这个面，顺零件形状完整显示，拖动微调后确认返回模型');
  };
  img.src=it.url;
 }
@@ -2043,15 +2039,26 @@ $('projSheetBtn').onclick=()=>$('projSheetFile').click();
 $('projSheetFile').onchange=e=>{projSheetImport(e.target.files);e.target.value='';};
 $('projLibExportAll').onclick=projLibExportAll;
 $('projLibClear').onclick=()=>{projLib.forEach(it=>URL.revokeObjectURL(it.url));projLib=[];projLibSel=-1;projLibArmed=false;renderProjLib();projStatus('图库已清空');};
+function projSyncEnterCross(){
+ const b=$('projEnterCross');if(!b)return;
+ const ok=projCrossMode&&projCross.length>=2;
+ b.disabled=!ok;
+ b.textContent=ok?('进入所选零件贴（已选 '+projCross.length+' 个）'):'进入所选零件贴（先多选至少 2 个）';
+}
 $('projCrossToggle').onclick=()=>{projCrossMode=!projCrossMode;
- $('projCrossToggle').textContent='跨件模式：'+(projCrossMode?'开（点零件多选）':'关');
+ if(!projCrossMode){projCross=[];projCrossPreviews.forEach(m=>projDisposeMesh(m));projCrossPreviews=[];
+  projItems.forEach(x=>{if(x.mesh.material.emissive)x.mesh.material.emissive.setHex(0x000000)});}
+ $('projCrossToggle').textContent='多选零件：'+(projCrossMode?'开（点零件多选）':'关');
  $('projCrossToggle').classList.toggle('on',projCrossMode);
- projStatus(projCrossMode?'跨件模式开：依次点击要跨的零件（再点一次取消），上传贴纸图后切分':'跨件模式关');};
-$('projCrossClear').onclick=()=>{projCross=[];projCrossPreview();
+ projSyncEnterCross();
+ projStatus(projCrossMode?'多选开：依次点要一起贴的零件（再点一次取消），选好点「进入所选零件贴」':'多选关：点单个零件直接进入贴');};
+$('projCrossClear').onclick=()=>{projCross=[];projCrossPreviews.forEach(m=>projDisposeMesh(m));projCrossPreviews=[];
  projItems.forEach(x=>{if(x.mesh.material.emissive)x.mesh.material.emissive.setHex(0x000000)});
- projStatus('跨件选择已清空');};
-$('projCrossApply').onclick=projCrossApply;
-$('projCrossFill').onclick=projCrossFill;
+ projSyncEnterCross();projStatus('多选已清空');};
+$('projEnterCross').onclick=()=>{
+ if(!projCrossMode||projCross.length<2){projStatus('先开多选，选至少 2 个零件');return;}
+ projSel=projCross[0].it;projFace=JSON.parse(JSON.stringify(projCross[0].face));
+ peOpenEditor();};
 $('tabProject').onclick=()=>setMode('project');
 $('projDrop').onclick=()=>$('projIoFile').click();
 $('projDrop').ondragover=e=>{e.preventDefault();$('projDrop').classList.add('over')};
@@ -2094,8 +2101,11 @@ $('projImgFile').onchange=async e=>{
  const url=URL.createObjectURL(f),img=new Image();
  img.onload=()=>{projImg={blob:f,name:f0.name.replace(/\.[^.]+$/,''),img,w:img.naturalWidth,h:img.naturalHeight};
   $('projImgThumb').src=url;$('projImgThumb').style.display='inline-block';
-  projOff=[0,0];projAngle=0;projScale=100;projStretchX=100;projStretchY=100;projArmed=true;projAutoFit();projUpdatePreview();projCrossPreview();peSyncControls();
-  projStatus(projCrossMode&&projCross.length>=2?'贴纸图已载入，已整张覆盖预览，点「跨件整张覆盖所选零件」确认':projSel?('贴纸图已载入，已预览贴到 '+projSel.pn+' '+projFace.faceName+'，点「贴到这个零件」确认'):'贴纸图已载入，先点选零件');};
+  projOff=[0,0];projAngle=0;projScale=100;projStretchX=100;projStretchY=100;projArmed=true;
+  if(peOpen){if(projCrossMode){projCrossPreview();peSyncPreview();peStatus('贴纸图已载入：点「跨件填充，返回模型」或「整张覆盖所选零件」');}
+   else{projAutoFit();projUpdatePreview();peStatus('贴纸已贴合这个面，拖动微调，贴好确认返回模型');}}
+  peSyncControls();
+  projStatus(peOpen?'贴纸图已载入':'贴纸图已载入。外面不能贴：点零件进入再贴');};
  img.src=url;
 };
 $('projScale').oninput=e=>{projScale=+e.target.value;$('projScaleVal').textContent=projScale+'%';projUpdatePreview()};
@@ -2105,7 +2115,7 @@ $('projStretchFit').onclick=()=>projStretchToFace();
 $('projStretchReset').onclick=()=>projResetStretch();
 $('projRotate').onclick=()=>{projAngle+=90;projUpdatePreview()};
 $('projAngleRange').oninput=e=>{projRot=0;projAngle=+e.target.value;projUpdatePreview()};
-$('projApply').onclick=projApplySticker;
+{const _pa=$('projApply');if(_pa)_pa.onclick=projApplySticker;}
 /* ===== 零件单独界面：点模型零件跳转，大预览选透明贴纸贴对应面，确认回模型 ===== */
 let peRenderer=null,peScene=null,peCam=null,peGroup=null,peMesh=null,pePreview=null,peSnapshot=null;
 let peOrbit={az:0,pol:1,dist:300,tx:0,ty:0,tz:0},peRadius=100;
@@ -2128,7 +2138,7 @@ function peInit(){
  const rayAt=(cx,cy)=>{const r=canvas.getBoundingClientRect();
   const ray=new THREE.Raycaster();
   ray.setFromCamera(new THREE.Vector2(((cx-r.left)/r.width)*2-1,-((cy-r.top)/r.height)*2+1),peCam);return ray;};
- const hitSticker=(cx,cy)=>{if(!pePreview)return false;
+ const hitSticker=(cx,cy)=>{if(projCrossMode||!pePreview)return false; // 多选界面只选贴纸确认，不拖单张
   return rayAt(cx,cy).intersectObject(pePreview).length>0;};
  const axesMp=()=>{const f=projFace;
   return{u:[f.u[0],-f.u[1],-f.u[2]],v:[f.v[0],-f.v[1],-f.v[2]],n:[f.n[0],-f.n[1],-f.n[2]]};};
@@ -2165,7 +2175,7 @@ function peInit(){
   }else if(moved>4){peOrbit.az-=dx*0.009;peOrbit.pol=Math.max(0.12,Math.min(2.6,peOrbit.pol-dy*0.009));peUpdateCam();}
   lx=e.clientX;ly=e.clientY;});
  canvas.addEventListener('pointerup',e=>{const wasSticker=!!stDrag;drag=false;stDrag=null;
-  if(moved<=4&&!wasSticker&&peMesh){
+  if(moved<=4&&!wasSticker&&peMesh&&!projCrossMode){
    // 点零件其他面：换到那个面贴（贴纸保持完整尺寸）
    const hits=rayAt(e.clientX,e.clientY).intersectObject(peMesh);
    if(hits.length&&hits[0].faceIndex!=null&&hits[0].faceIndex!==projFace.seedTri){
@@ -2200,6 +2210,15 @@ function peDisposeClone(m){if(!m)return;m.parent&&m.parent.remove(m);
 function peSyncPreview(){
  if(!peOpen||!peMesh)return;
  peDisposeClone(pePreview);pePreview=null;
+ if(projCrossMode){
+  if(!projCrossPreviews.length||!projCross.length)return;
+  const src=projCrossPreviews[0];src.updateMatrix();
+  const mesh=new THREE.Mesh(src.geometry.clone(),src.material.clone());
+  mesh.userData.ownGeo=true;mesh.renderOrder=5;mesh.matrixAutoUpdate=false;
+  projCross[0].it.mesh.updateWorldMatrix(true,false);
+  mesh.matrix.multiplyMatrices(projCross[0].it.mesh.matrixWorld,src.matrix);
+  peGroup.add(mesh);pePreview=mesh;return;
+ }
  if(!projPreview)return;
  const mesh=new THREE.Mesh(projPreview.geometry.clone(),projPreview.material.clone());
  mesh.userData.ownGeo=true;mesh.renderOrder=5;
@@ -2212,8 +2231,27 @@ function peRenderLib(){
   +'<button class="libDl" title="导出这张透明 PNG（真实尺寸）" onclick="event.stopPropagation();projLibDownload('+i+')">⬇</button><img src="'+it.url+'"><span>'+(i+1)+' · '+(it.mmW?it.mmW.toFixed(0)+'×'+it.mmH.toFixed(0)+'mm':it.w+'×'+it.h)
   +(it.used?' · <b>已贴×'+it.used+'</b>':'')+'</span></div>').join('');
 }
+function peSetMultiUI(multi){
+ const hide=(id,on)=>{const el=$(id);if(!el)return;const row=el.closest('.scaleRow,.btnRow')||el;row.style.display=on?'none':'';};
+ ['peScale','peStretchX','peStretchY','peAngle'].forEach(id=>hide(id,multi));
+ hide('peStretchFit',multi);hide('peRotate',multi);hide('peSaveTpl',multi);hide('peCrossBtn',multi);
+ const cov=$('peCrossCover');if(cov)cov.style.display=multi?'':'none';
+ const at=$('peAdjustTitle');if(at)at.innerHTML=multi?'<i>2</i>贴法':'<i>2</i>调整位置';
+ const ah=$('peAdjustHint');if(ah)ah.textContent=multi?'跨件填充：贴纸顺每个零件形状填充对应部分，缝隙透出；整张覆盖：不干胶盖住缝隙。':'贴纸按刀模真实尺寸只贴这一个面，侧面不包过去，超出这个面裁掉。透明区不显示，只留图案。异形件可预先把贴图面存为模板（如 42531 外侧面已内置）：点同零件直接套模板，图片默认等比例装进模板框，刀模比框大等比例缩小；内容够不到顶/边时，用拉伸宽/高分别拉，或点「拉满整面」一键拉到四边。';
+ const sh=$('peStageHint');if(sh)sh.textContent=multi?'拖空白转视角 · 右边选贴纸 · 填充或整张覆盖后返回模型':'拖贴纸移动 · 滚轮调大小 · 右边拉伸宽/高 · Alt+拖旋转 · 拖空白转视角 · 点零件其他面可换面';
+}
 function peSyncControls(light){
  if(!peOpen)return;
+ peSetMultiUI(projCrossMode);
+ if(projCrossMode){
+  $('peTitle').textContent='多个零件（已选 '+projCross.length+' 个）';
+  $('peFaceInfo').textContent=projCross.map(c=>c.it.pn).join('、')+' · 选一张贴纸，填充或整张覆盖';
+  const th=$('peThumb');
+  if(projImg&&$('projImgThumb').src){th.src=$('projImgThumb').src;th.style.display='block';}else th.style.display='none';
+  $('peConfirm').textContent='跨件填充，返回模型';$('peConfirmTop').textContent='跨件填充，返回模型';
+  if(!light)peRenderLib();
+  return;
+ }
  if(projSel)$('peTitle').textContent='零件 '+projSel.pn;
  if(projFace)$('peFaceInfo').textContent=projFace.faceName+' · 面约 '+(projFace.faceW*0.4).toFixed(1)+'×'+(projFace.faceH*0.4).toFixed(1)+'mm'
   +(projImg&&projImg.mmW?' · 贴纸 '+projImg.mmW.toFixed(1)+'×'+projImg.mmH.toFixed(1)+'mm（刀模尺寸）':'')
@@ -2231,7 +2269,43 @@ function peSyncControls(light){
  if(!light)peRenderLib();
 }
 function peOpenEditor(){
- if(projCrossMode||!projSel||!projFace)return;
+ if(projCrossMode){
+  if(projCross.length<2)return;
+  peInit();
+  peSnapshot={multi:true,img:projImg,libSel:projLibSel};
+  while(peGroup.children.length){const ch=peGroup.children[0];peGroup.remove(ch);
+   ch.traverse(o=>{if(o.material)o.material.dispose();if(o.userData.ownGeo&&o.geometry)o.geometry.dispose();});}
+  pePreview=null;peMesh=null;
+  peScene.background=new THREE.Color(document.body.dataset.stageBg==='dark'?0x3a3d42:0xffffff);
+  projCross.forEach(c=>{
+   c.it.mesh.updateWorldMatrix(true,false);
+   const mat=c.it.mesh.material.clone();mat.side=THREE.DoubleSide;
+   if(mat.emissive)mat.emissive.setHex(0x000000);
+   const m=new THREE.Mesh(c.it.mesh.geometry,mat);
+   m.matrixAutoUpdate=false;m.matrix.copy(c.it.mesh.matrixWorld);peGroup.add(m);
+   if(!peMesh)peMesh=m;
+   if(c.it.edge){c.it.edge.updateWorldMatrix(true,false);
+    const em=c.it.edge.material.clone();em.opacity=Math.max(em.opacity||0,0.55);
+    const el=new THREE.LineSegments(c.it.edge.geometry,em);
+    el.matrixAutoUpdate=false;el.matrix.copy(c.it.edge.matrixWorld);peGroup.add(el);}
+  });
+  const bb=new THREE.Box3().setFromObject(peGroup);
+  const center=bb.getCenter(new THREE.Vector3()),size=bb.getSize(new THREE.Vector3());
+  peRadius=Math.max(10,0.5*Math.hypot(size.x,size.y,size.z));
+  const n=projCross[0].face.world.n;
+  let pol=Math.acos(Math.max(-1,Math.min(1,n[1])));pol=Math.max(0.45,Math.min(2.4,pol));
+  const pc=$('peCanvas'),aspect=(pc.clientWidth||800)/Math.max(1,pc.clientHeight||600);
+  const vfov=peCam.fov*Math.PI/180,hfov=2*Math.atan(Math.tan(vfov/2)*aspect);
+  const fitDist=peRadius/Math.sin(Math.min(vfov,hfov)/2)*1.12;
+  peOrbit={az:Math.atan2(n[0],n[2]),pol,dist:Math.max(peRadius*2.2,fitDist),tx:center.x,ty:center.y,tz:center.z};
+  peOpen=true;$('partEditor').classList.add('open');
+  if(projImg)projCrossPreview();
+  peStatus(projImg?'已选贴纸：点「跨件填充，返回模型」顺形填充，或「整张覆盖所选零件」盖缝':'在右边图库选一张贴纸，填充或整张覆盖这 '+projCross.length+' 个零件');
+  peSyncControls();peSyncPreview();
+  requestAnimationFrame(()=>{peResize();setTimeout(peResize,60);});
+  return;
+ }
+ if(!projSel||!projFace)return;
  peInit();
  peSnapshot={scale:projScale,angle:projAngle,rot:projRot,off:projOff.slice(),stretchX:projStretchX,stretchY:projStretchY,
   img:projImg,armed:projArmed,editing:projEditing,libSel:projLibSel,
@@ -2293,6 +2367,12 @@ function peClose(confirmed){
 }
 function peCancel(){
  if(!peOpen)return;
+ if(projCrossMode){
+  projCrossPreviews.forEach(m=>projDisposeMesh(m));projCrossPreviews=[];
+  peClose(false);projSyncEnterCross();
+  projStatus('已返回模型，未贴。多选还保留着，点「进入所选零件贴」可再进去');
+  return;
+ }
  const snap=peSnapshot;
  if(snap){
   projScale=snap.scale;projAngle=snap.angle;projRot=snap.rot;projOff=snap.off.slice();projStretchX=snap.stretchX||100;projStretchY=snap.stretchY||100;
@@ -2316,10 +2396,16 @@ $('peBack').onclick=peCancel;
 $('peCancel').onclick=peCancel;
 const peDoConfirm=()=>{
  if(!projImg){peStatus('先在右边选一张透明贴纸，再确认');return;}
+ if(projCrossMode){projCrossFill();return;}
  projArmed=true;
  if(!projPreview)projUpdatePreview();
  projApplySticker();
 };
+$('peCrossCover').onclick=()=>{
+ if(!projImg){peStatus('先在右边选一张贴纸，再整张覆盖');return;}
+ projCrossApply();};
+$('peLibExportAll').onclick=()=>projLibExportAll();
+$('peLibClear').onclick=()=>$('projLibClear').click();
 $('peConfirm').onclick=peDoConfirm;
 $('peConfirmTop').onclick=peDoConfirm;
 $('peSheetBtn').onclick=()=>$('projSheetFile').click();
@@ -2329,7 +2415,7 @@ $('peCrossBtn').onclick=()=>{
  peCancel();
  if(keepImg){projImg=keepImg;projArmed=true;}
  if(!projCrossMode)$('projCrossToggle').click();
- projStatus('跨件填充：依次点击要填充的多个零件（再点一次取消），选好贴纸后点「跨件填充所选零件（顺形烘焙）」');
+ projStatus('多选开：依次点要一起贴的零件（再点一次取消），选好点「进入所选零件贴」进去贴');
 };
 $('peImgBtn').onclick=()=>$('projImgFile').click();
 $('peScale').oninput=e=>{projScale=+e.target.value;$('peScaleVal').textContent=projScale+'%';projUpdatePreview();};
