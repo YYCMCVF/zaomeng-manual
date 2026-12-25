@@ -328,8 +328,8 @@ function setupLinkage(){
     }
   });
   /* ---- 黄色橡皮筋传动：3713（中间轴，midRatio 倍）→ 橡皮筋 → 57519 ----
-     橡皮筋套在 57519 后面轮毂上（中心线半径 40.5），3713 槽中心线半径 9.08，
-     开式带同向传动，57519 角速度 = midRatio×9.08/40.5；57519 同轴的
+     橡皮筋套在 57519 后面轮毂上（中心线半径 39.65），3713 槽中心线半径 8.28，
+     开式带同向传动，57519 角速度 = midRatio×8.28/39.65；57519 同轴的
      87083/65416 一起转。橡皮筋本体材料沿环路行走（深色标记段可见移动）。 */
   var bandItem=null,pulleyItem=null;
   meshes.forEach(function(it){
@@ -337,7 +337,7 @@ function setupLinkage(){
     if(it.pn==='57519.dat')pulleyItem=it;
   });
   if(bandItem&&pulleyItem&&midCenter){
-    var bandRatio=midRatio*9.08/40.5;
+    var bandRatio=midRatio*8.28/39.65;
     meshes.forEach(function(it){
       if(it.link)return;
       if((it.pn==='57519.dat'||it.pn==='87083.dat'||it.pn==='65416.dat')&&
@@ -360,7 +360,7 @@ function setupLinkage(){
       boff[bv*3+1]=bpos.array[bv*3+1]-bp[bring][1];
       boff[bv*3+2]=bpos.array[bv*3+2]-bp[bring][2];
     }
-    bandItem.link={type:'band',ratio:midRatio,rb:9.08,path:bp,per:bper,cum:bcum,
+    bandItem.link={type:'band',ratio:midRatio,rb:8.28,path:bp,per:bper,cum:bcum,
       total:bcum[bp.length],off:boff,nrm0:new Float32Array(bnrm.array),
       pulleyRatio:bandRatio};
   }
