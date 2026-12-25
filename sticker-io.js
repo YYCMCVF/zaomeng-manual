@@ -1038,6 +1038,31 @@ function bakePrint(sections,partName,geo){
  if(!text)return null;
  var pngBytes=extractTexInfo(text);
  if(!pngBytes)return null;
+ /* 本工具导出的贴纸件（Author: ZaomengStickerTool）：贴图面三角带 UV，
+    直接用内嵌原图做纹理，不走下面的栅格烘焙。栅格烘焙最高 96 格 +
+    颜色量化到乐高色板，保存 IO 再打开贴纸就变颗粒/色带（用户 2026-12-25 反馈）。
+    官方移印保持原烘焙路径，不回归。UV 与贴时预览一致（v=1 为图案顶边），
+    坐标变换与烘焙输出一致：(x,-y,z) + 交换 B/C。 */
+ if(geo.texTris&&geo.texTris.length&&/ZaomengStickerTool/.test(text)){
+  var tpos=[],tnrm=[],tuv=[],tidx=[];
+  geo.texTris.forEach(function(tt){
+   var order=[0,2,1],verts=[];
+   order.forEach(function(k){
+    var p=[tt.pos[k*3],-tt.pos[k*3+1],tt.pos[k*3+2]];
+    verts.push(p);tpos.push(p[0],p[1],p[2]);tuv.push(tt.uv[k*2],tt.uv[k*2+1]);
+   });
+   var ux=verts[1][0]-verts[0][0],uy=verts[1][1]-verts[0][1],uz=verts[1][2]-verts[0][2];
+   var vx=verts[2][0]-verts[0][0],vy=verts[2][1]-verts[0][1],vz=verts[2][2]-verts[0][2];
+   var nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx;
+   var L=Math.hypot(nx,ny,nz)||1;
+   for(var q=0;q<3;q++){tnrm.push(nx/L,ny/L,nz/L);tidx.push(tidx.length);}
+  });
+  var b64s='';
+  for(var bi=0;bi<pngBytes.length;bi+=8192)
+   b64s+=String.fromCharCode.apply(null,pngBytes.subarray(bi,bi+8192));
+  return{pos:tpos,nrm:tnrm,uv:tuv,idx:tidx,
+   img:'data:image/png;base64,'+btoa(b64s)};
+ }
  var tex=printTexture(decodePng(pngBytes));
  var surfaces;
  if(geo.texTris&&geo.texTris.length){
