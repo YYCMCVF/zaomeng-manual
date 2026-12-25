@@ -1223,6 +1223,59 @@ function projComputeFace(it,lp,ln,hitFaceIdx){
   near=pts.filter(q=>Math.abs(q.d)<1.2);
   if(near.length<4)near=pts;
  }
+ // 面坐标系按面本身算，不按点击种子面：42531 点在斜坡上时种子法向倾斜，
+ // v 跟着倾斜，贴纸上下边就跟零件上下边不平行，上面不到、下面不满。
+ // u 取面边界长边的主方向，v 取面宽度主轴，n=v×u，
+ // 这样点面中间还是点斜坡，坐标系都一样，贴纸边跟零件边平行。
+ if(faceTris.length>=4){
+  const dotF=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+  const crossF=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+  const ekeyF=(a,b)=>{const ka=Math.round(a[0]*2)+','+Math.round(a[1]*2)+','+Math.round(a[2]*2),
+    kb=Math.round(b[0]*2)+','+Math.round(b[1]*2)+','+Math.round(b[2]*2);
+   return ka<kb?ka+'|'+kb:kb+'|'+ka;};
+  const eCnt=new Map(),eVec=new Map();
+  faceTris.forEach(t=>{const vs=[0,1,2].map(k=>P(idx[t*3+k]));
+   const e1=[vs[1][0]-vs[0][0],vs[1][1]-vs[0][1],vs[1][2]-vs[0][2]],
+         e2=[vs[2][0]-vs[0][0],vs[2][1]-vs[0][1],vs[2][2]-vs[0][2]];
+   for(let k=0;k<3;k++){const a=vs[k],b=vs[(k+1)%3],ek=ekeyF(a,b);
+    eCnt.set(ek,(eCnt.get(ek)||0)+1);
+    if(!eVec.has(ek))eVec.set(ek,[b[0]-a[0],b[1]-a[1],b[2]-a[2]]);}});
+  // 边界边方向协方差 M=Σeeᵀ，主方向=长边方向；圆面/方 面无主方向不采用。
+  // v 不用平均法向推（曲面一侧面积大，平均法向会被带偏，v 跟着倾斜），
+  // 改取面顶点分布中与 u 垂直的最大方差方向=面宽度轴，上下边才平行。
+  const M=[[0,0,0],[0,0,0],[0,0,0]];let trace=0;
+  eCnt.forEach((cnt,ek)=>{if(cnt!==1)return;const e=eVec.get(ek);
+   trace+=dotF(e,e);
+   for(let i=0;i<3;i++)for(let j=0;j<3;j++)M[i][j]+=e[i]*e[j];});
+  if(trace>0&&near.length>=4){
+   let x=[u[0]+0.01,u[1]+0.007,u[2]+0.003];
+   for(let it2=0;it2<80;it2++){
+    const y=[0,1,2].map(i=>M[i][0]*x[0]+M[i][1]*x[1]+M[i][2]*x[2]);
+    const yl=Math.hypot(...y);if(yl<1e-12)break;x=y.map(v2=>v2/yl);}
+   const lam=[0,1,2].reduce((s,i)=>s+x[i]*(M[i][0]*x[0]+M[i][1]*x[1]+M[i][2]*x[2]),0);
+   if(lam/trace>0.55&&Math.abs(dotF(x,u))>0.5){
+    const uEdge=dotF(x,u)<0?x.map(v2=>-v2):x;
+    const cen=[0,1,2].map(k=>near.reduce((s,q)=>s+q.p[k],0)/near.length);
+    const C=[[0,0,0],[0,0,0],[0,0,0]];
+    near.forEach(q=>{const d=[q.p[0]-cen[0],q.p[1]-cen[1],q.p[2]-cen[2]];
+     for(let i=0;i<3;i++)for(let j=0;j<3;j++)C[i][j]+=d[i]*d[j]/near.length;});
+    let y=[v[0]+0.01,v[1]+0.007,v[2]+0.003];
+    for(let it2=0;it2<80;it2++){
+     let z=[0,1,2].map(i=>C[i][0]*y[0]+C[i][1]*y[1]+C[i][2]*y[2]);
+     const du2=dotF(z,uEdge);z=z.map((v2,i)=>v2-uEdge[i]*du2);
+     const zl=Math.hypot(...z);if(zl<1e-12)break;y=z.map(v2=>v2/zl);}
+    const varV=[0,1,2].reduce((s,i)=>s+y[i]*(C[i][0]*y[0]+C[i][1]*y[1]+C[i][2]*y[2]),0);
+    const varU=[0,1,2].reduce((s,i)=>s+uEdge[i]*(C[i][0]*uEdge[0]+C[i][1]*uEdge[1]+C[i][2]*uEdge[2]),0);
+    const varN=Math.max(0,C[0][0]+C[1][1]+C[2][2]-varU-varV);
+    if(varV>varN*1.1){
+     const vNew=dotF(y,v)<0?y.map(v2=>-v2):y;
+     u=uEdge;v=vNew;nL=crossF(v,u);
+     near.forEach(q=>{q.pu=q.p[0]*u[0]+q.p[1]*u[1]+q.p[2]*u[2];
+      q.pv=q.p[0]*v[0]+q.p[1]*v[1]+q.p[2]*v[2];});
+    }
+   }
+  }
+ }
  // 面方向轴按零件自己的边算，不按世界水平：零件在模型里转了角度、
  // 或梯形斜面（GT那种），世界水平轴会让贴纸跟零件边差一个角度，怎么都对不齐。
  // 做法：取面区域的边界边，投影到面内，长边权重高，找让边界边最平行于
@@ -1230,7 +1283,7 @@ function projComputeFace(it,lp,ln,hitFaceIdx){
  // 平面面（法向基本一致）再判定四角自动对齐：矩形和梯形都算（梯形填充率
  // 约0.8，旧门槛0.86把它排除了，所以GT一直没自动对齐）；圆面靠最长直边
  // 排除，圆贴保持刀模真实尺寸。异形曲面只转方向轴，尺寸保持刀模真实尺寸。
- let planarRect=false,rectFill=0;
+ let planarRect=false,rectFill=0,longEdgeRatio=0;
  if(faceTris.length&&near.length>=4){
   let triArea=0,minDotN=1;
   const seedNv=(()=>{const a=P(idx[faceTris[0]*3]),b=P(idx[faceTris[0]*3+1]),c=P(idx[faceTris[0]*3+2]);
@@ -1307,6 +1360,7 @@ function projComputeFace(it,lp,ln,hitFaceIdx){
    }
    const puA=near.map(q=>q.pu),pvA=near.map(q=>q.pv);
    const fwA=Math.max(...puA)-Math.min(...puA),fhA=Math.max(...pvA)-Math.min(...pvA);
+   longEdgeRatio=maxHullEdge/Math.max(fwA,fhA);
    // 平面（法向一致）+ 填充率够 + 有一条长直边（排除圆面）= 四角自动对齐
    planarRect=minDotN>0.985&&rectFill>=0.55&&maxHullEdge>=0.45*Math.max(fwA,fhA);
   }
@@ -1319,7 +1373,7 @@ function projComputeFace(it,lp,ln,hitFaceIdx){
  const dv=cv-(centerL[0]*v[0]+centerL[1]*v[1]+centerL[2]*v[2]);
  const center=[centerL[0]+u[0]*du+v[0]*dv,centerL[1]+u[1]*du+v[1]*dv,centerL[2]+u[2]*du+v[2]*dv];
  const faceName=Math.abs(nL[1])>0.9?(nL[1]<0?'顶面':'底面'):Math.abs(nL[2])>0.9?(nL[2]>0?'正面':'背面'):Math.abs(nL[0])>0.9?(nL[0]>0?'右侧面':'左侧面'):'斜面';
- projFace={center,n:nL,u,v,faceW:Math.max(faceW,4),faceH:Math.max(faceH,4),faceName,seedTri:hitFaceIdx,planarRect,rectFill};
+ projFace={center,n:nL,u,v,faceW:Math.max(faceW,4),faceH:Math.max(faceH,4),faceName,seedTri:hitFaceIdx,planarRect,rectFill,longEdgeRatio};
  {const rot=new THREE.Matrix3().getNormalMatrix(it.mesh.matrixWorld);
   const toW=a=>{const m=[a[0],-a[1],-a[2]];const vv=new THREE.Vector3(m[0],m[1],m[2]).applyMatrix3(rot).normalize();return[vv.x,vv.y,vv.z]};
   const cMp=[center[0],-center[1],-center[2]];
@@ -1328,14 +1382,34 @@ function projComputeFace(it,lp,ln,hitFaceIdx){
  return faceName;
 }
 function projAutoFit(){
- if(projFace&&projImg&&projFace.planarRect&&!projFace.crossW){
-  // 平面矩形件：贴纸四角自动对齐面四角（居中、尺寸=面尺寸、边对边）。
-  // 方向不对用户点「旋转 90°」自己转，转后宽高互换仍对齐四角。
-  projFace.sizeOverride=[projFace.faceW,projFace.faceH];
-  projOff=[0,0];projScale=100;projAngle=0;
- }else if(projFace&&!projFace.crossW&&projFace.faceName.indexOf('跨件填充')<0){
-  // 异形件：不拉伸对齐，按刀模真实尺寸 100% 贴，只贴点击的共面，侧面不包。
-  delete projFace.sizeOverride;
+ if(projFace&&projImg&&!projFace.crossW&&projFace.faceName.indexOf('跨件填充')<0){
+  // 贴上自动居中贴满整面：贴纸矩形=面范围矩形，四角对齐面四角，
+  // 上边到面顶边、下边到面底边，不留上面不到/下面不满的边。
+  // 平面矩形/梯形面直接贴满；异形曲面（42531 拱面）刀模就是按这个面
+  // 外形做的，贴纸尺寸与面接近、长宽比接近时同样整面贴满，
+  // 刀模外形正好对齐零件外形。圆面（无长直边）保持刀模真实尺寸，
+  // 尺寸差太多的贴纸（如小 logo 贴大面板）也保持刀模尺寸不硬拉。
+  // 方向不对用户点「旋转 90°」自己转，转后宽高互换仍贴满。
+  const rotOdd=((projRot%2)+2)%2===1;
+  let fit=!!projFace.planarRect;
+  if(!fit&&(projFace.longEdgeRatio||0)>=0.45&&(projFace.rectFill||0)>=0.4){
+   const faceMmW=projFace.faceW*0.4,faceMmH=projFace.faceH*0.4;
+   if(projImg.mmW>0&&projImg.mmH>0){
+    const sw=rotOdd?projImg.mmH:projImg.mmW,sh=rotOdd?projImg.mmW:projImg.mmH;
+    const rw=sw/faceMmW,rh=sh/faceMmH;
+    fit=rw>=0.65&&rw<=1.45&&rh>=0.65&&rh<=1.45&&
+        Math.abs(Math.log((sw/sh)/(faceMmW/faceMmH)))<0.35;
+   }else if(projImg.w>0&&projImg.h>0){
+    const ar=rotOdd?projImg.h/projImg.w:projImg.w/projImg.h;
+    fit=Math.abs(Math.log(ar/(faceMmW/faceMmH)))<0.35;
+   }
+  }
+  if(fit){
+   projFace.sizeOverride=[projFace.faceW,projFace.faceH];
+   projOff=[0,0];projScale=100;projAngle=0;
+  }else{
+   delete projFace.sizeOverride;
+  }
  }
  projSyncControls();
 }
@@ -1768,7 +1842,7 @@ function projLibPick(i){
   $('projImgThumb').src=it.url;$('projImgThumb').style.display='inline-block';
   if(projCrossMode){projCrossPreview();
    projStatus('已选图库第 '+(i+1)+' 张。跨件模式：点选多个零件后点「跨件整张覆盖所选零件」');}
-  else if(projSel&&projFace){projAutoFit();projUpdatePreview();projLibArmed=false;projStatus(projFace.planarRect?'平面件已自动对齐四角：方向不对点「旋转 90°」，调好点「贴到这个零件」':'异形件按刀模真实尺寸只贴这一面：拖贴纸微调，调好点「贴到这个零件」');}
+  else if(projSel&&projFace){projAutoFit();projUpdatePreview();projLibArmed=false;projStatus(projFace.sizeOverride?'已自动居中贴满整面、四角对齐：方向不对点「旋转 90°」，调好点「贴到这个零件」':'按刀模真实尺寸只贴这一面：拖贴纸微调，调好点「贴到这个零件」');}
   else projStatus('已选图库第 '+(i+1)+' 张（'+(it.mmW?it.mmW.toFixed(1)+'×'+it.mmH.toFixed(1)+'mm · ':'')+it.match.replace('自动匹配 ','')+'）。点左边要贴的零件，直接贴上。');
   peSyncControls();peStatus('贴纸已贴合这个面，顺零件形状完整显示，拖动微调后确认返回模型');
  };
@@ -1959,7 +2033,8 @@ function peSyncControls(light){
  if(!peOpen)return;
  if(projSel)$('peTitle').textContent='零件 '+projSel.pn;
  if(projFace)$('peFaceInfo').textContent=projFace.faceName+' · 面约 '+(projFace.faceW*0.4).toFixed(1)+'×'+(projFace.faceH*0.4).toFixed(1)+'mm'
-  +(projImg&&projImg.mmW?' · 贴纸 '+projImg.mmW.toFixed(1)+'×'+projImg.mmH.toFixed(1)+'mm（刀模尺寸）':'');
+  +(projImg&&projImg.mmW?' · 贴纸 '+projImg.mmW.toFixed(1)+'×'+projImg.mmH.toFixed(1)+'mm（刀模尺寸）':'')
+  +(projFace.sizeOverride?' · 已居中贴满整面':'');
  $('peScale').value=projScale;$('peScaleVal').textContent=projScale+'%';
  const total=((projRot*90+projAngle+180)%360+360)%360-180;
  $('peAngle').value=Math.round(total);$('peAngleVal').textContent=Math.round(total)+'°';
