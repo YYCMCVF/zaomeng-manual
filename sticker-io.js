@@ -463,7 +463,11 @@ function flattenGeometry(sections, partName, opts) {
         const C = applyMat(M, +tk[8], +tk[9], +tk[10]);
         if (!A.concat(B, C).every(Number.isFinite)) continue;
         if (tk.length >= 17) { const uv = tk.slice(11,17).map(Number);
-          if (uv.every(Number.isFinite)) texTris.push({pos:[A[0],-A[1],-A[2],B[0],-B[1],-B[2],C[0],-C[1],-C[2]], uv:uv}); }
+          /* 记下来源文件：自定义底件（如 lc-0922--.dat）自身三角也带 UV
+             （Studio 图集 UV，值可超出 0–1），不能与贴纸面三角混在一起，
+             否则整件面都套贴纸图、与正确贴纸面共面抢深度，图案断层错位
+             （用户 2026-12-25 反馈 V12 红圈两处）。bakePrint 按来源过滤。 */
+          if (uv.every(Number.isFinite)) texTris.push({pos:[A[0],-A[1],-A[2],B[0],-B[1],-B[2],C[0],-C[1],-C[2]], uv:uv, src:String(name||'').toLowerCase()}); }
         emit(A, B, C, fileInv);
       } else if (t === 52) {  // 4 = 四边形 → 两个三角形
         invertNext = false;
@@ -1038,6 +1042,11 @@ function bakePrint(sections,partName,geo){
  if(!text)return null;
  var pngBytes=extractTexInfo(text);
  if(!pngBytes)return null;
+ /* 只认 *tex.dat 里的贴纸面三角；底件自身带 UV 的三角（lc-0922--.dat
+    这类自定义件）混进来会整件套图、与贴纸面共面抢深度造成断层错位。
+    没有 tex.dat 来源时（如官方移印三角写在零件本文件）退回全部。 */
+ var texTris=(geo.texTris||[]).filter(function(tt){return /tex\.dat$/.test(tt.src||'');});
+ if(!texTris.length)texTris=geo.texTris||[];
  /* 本工具导出的贴纸件（Author: ZaomengStickerTool）：贴图面三角带 UV，
     直接用内嵌原图做纹理，不走下面的栅格烘焙。栅格烘焙最高 96 格 +
     颜色量化到乐高色板，保存 IO 再打开贴纸就变颗粒/色带（用户 2026-12-25 反馈）。
@@ -1045,9 +1054,9 @@ function bakePrint(sections,partName,geo){
     坐标变换与贴时预览/零件几何一致：(x,-y,-z) + 交换 B/C。
     不能用烘焙输出的 (x,-y,z)：z 不取反会把贴纸翻到零件背面，
     从正面看文字镜像（用户 2026-12-25 反馈「贴纸都变成镜像了」）。 */
- if(geo.texTris&&geo.texTris.length&&/ZaomengStickerTool/.test(text)){
+ if(texTris.length&&/ZaomengStickerTool/.test(text)){
   var tpos=[],tnrm=[],tuv=[],tidx=[];
-  geo.texTris.forEach(function(tt){
+  texTris.forEach(function(tt){
    var order=[0,2,1],verts=[];
    order.forEach(function(k){
     var p=[tt.pos[k*3],-tt.pos[k*3+1],-tt.pos[k*3+2]];
@@ -1067,8 +1076,8 @@ function bakePrint(sections,partName,geo){
  }
  var tex=printTexture(decodePng(pngBytes));
  var surfaces;
- if(geo.texTris&&geo.texTris.length){
-  surfaces=geo.texTris.map(function(tt){
+ if(texTris.length){
+  surfaces=texTris.map(function(tt){
    return{pos:tt.pos,p2:[[tt.uv[0],tt.uv[1]],[tt.uv[2],tt.uv[3]],[tt.uv[4],tt.uv[5]]]};
   });
  }else surfaces=flatSurfaces(geo);
