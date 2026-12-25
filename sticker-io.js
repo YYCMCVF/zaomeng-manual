@@ -1042,13 +1042,15 @@ function bakePrint(sections,partName,geo){
     直接用内嵌原图做纹理，不走下面的栅格烘焙。栅格烘焙最高 96 格 +
     颜色量化到乐高色板，保存 IO 再打开贴纸就变颗粒/色带（用户 2026-12-25 反馈）。
     官方移印保持原烘焙路径，不回归。UV 与贴时预览一致（v=1 为图案顶边），
-    坐标变换与烘焙输出一致：(x,-y,z) + 交换 B/C。 */
+    坐标变换与贴时预览/零件几何一致：(x,-y,-z) + 交换 B/C。
+    不能用烘焙输出的 (x,-y,z)：z 不取反会把贴纸翻到零件背面，
+    从正面看文字镜像（用户 2026-12-25 反馈「贴纸都变成镜像了」）。 */
  if(geo.texTris&&geo.texTris.length&&/ZaomengStickerTool/.test(text)){
   var tpos=[],tnrm=[],tuv=[],tidx=[];
   geo.texTris.forEach(function(tt){
    var order=[0,2,1],verts=[];
    order.forEach(function(k){
-    var p=[tt.pos[k*3],-tt.pos[k*3+1],tt.pos[k*3+2]];
+    var p=[tt.pos[k*3],-tt.pos[k*3+1],-tt.pos[k*3+2]];
     verts.push(p);tpos.push(p[0],p[1],p[2]);tuv.push(tt.uv[k*2],tt.uv[k*2+1]);
    });
    var ux=verts[1][0]-verts[0][0],uy=verts[1][1]-verts[0][1],uz=verts[1][2]-verts[0][2];
