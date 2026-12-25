@@ -197,7 +197,8 @@ body[data-stage-bg=dark] .peStage{background:#3a3d42}
    <div class="scaleRow"><span>大小</span><input type="range" id="peScale" min="20" max="250" value="100"><span id="peScaleVal">100%</span></div>
    <div class="scaleRow"><span>旋转</span><input type="range" id="peAngle" min="-180" max="180" value="0"><span id="peAngleVal">0°</span></div>
    <button class="btn" id="peRotate">旋转 90°</button>
-   <p class="small">贴纸按刀模真实尺寸只贴这一个面，侧面不包过去，超出这个面裁掉。透明区不显示，只留图案。</p>
+   <button class="btn" id="peSaveTpl">把当前面存为模板（同零件下次自动套）</button>
+   <p class="small">贴纸按刀模真实尺寸只贴这一个面，侧面不包过去，超出这个面裁掉。透明区不显示，只留图案。异形件可预先把贴图面存为模板（如 42531 外侧面已内置）：点同零件直接套模板，图片等比例装进模板框不拉伸，刀模比框大等比例缩小。</p>
    <button class="btn" id="peCrossBtn">这张贴纸要跨多个零件填充 →</button>
    <p id="peStatus"></p>
    <div class="peFoot">
@@ -1155,10 +1156,84 @@ function projPick(cx,cy){
  else if(projPreview){projPreview.parent&&projPreview.parent.remove(projPreview);projPreview.geometry.dispose();projPreview.material.dispose();projPreview=null;}
  peOpenEditor();
 }
+/* ===== 异形件贴图面模板（学 PartDesigner 预制 tex 面）：面预先定死中心/方向/宽高，
+   点零件直接套模板，不再现场猜面。坐标为零件本体 LDraw 坐标（与 projFace 一致），
+   u=贴纸右、v=贴纸下、n=v×u，w/h 为模板框宽高 LDU，seed 为面上一点（找展开种子面）。
+   42531 外侧面：长 180LDU=72mm（z -90~90）、高 60LDU=24mm（轮廓 y -9~49 取整），
+   中心 x=9.5 外侧平面、mp y=20。图片等比例装进模板框（见 projAutoFit），不拉伸，
+   刀模比框大等比例缩小，够不到的地方（如顶上一条）就是不贴。
+   用户自存模板走 localStorage，同零件下次自动套。 */
+const FACE_TEMPLATES={
+ "42531":[{name:"外侧面",center:[9.5,-20,0],u:[0,0,1],v:[0,1,0],n:[1,0,0],w:180,h:60,seed:[9.5,-31,0]}]
+};
+const FACE_TPL_KEY="stickerFaceTemplatesV1";
+function projPartKey(pn){return String(pn||"").replace(/\s+copy(\s+\d+)?$/i,"").replace(/\.dat$/i,"").toLowerCase();}
+function projCustomTemplates(){
+ try{return JSON.parse(localStorage.getItem(FACE_TPL_KEY)||"{}")||{}}catch(e){return{}}
+}
+function projFaceTemplates(pn){
+ const key=projPartKey(pn);
+ return [...(FACE_TEMPLATES[key]||[]),...(projCustomTemplates()[key]||[])];
+}
+function projSaveFaceTemplate(){
+ if(!projSel||!projFace){projStatus("先点选一个零件的面，再存模板");return;}
+ const key=projPartKey(projSel.pn);
+ const tpl={name:projFace.faceName.replace(/·模板$/,""),
+  center:projFace.center.slice(),u:projFace.u.slice(),v:projFace.v.slice(),n:projFace.n.slice(),
+  w:projFace.faceW,h:projFace.faceH,seed:projFace.center.slice()};
+ const all=projCustomTemplates(),list=all[key]||[];
+ const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+ const dup=list.findIndex(t=>dot(t.n,tpl.n)>0.99&&
+  Math.hypot(t.center[0]-tpl.center[0],t.center[1]-tpl.center[1],t.center[2]-tpl.center[2])<2);
+ if(dup>=0)list[dup]=tpl;else list.push(tpl);
+ all[key]=list;
+ try{localStorage.setItem(FACE_TPL_KEY,JSON.stringify(all));}catch(e){}
+ projFace.template=true;
+ const msg="已存模板："+projSel.pn+" "+tpl.name+" "+(tpl.w*0.4).toFixed(1)+"×"+(tpl.h*0.4).toFixed(1)+"mm，下次点同零件这个面自动套，图片等比例贴不拉伸";
+ projStatus(msg);if(typeof peStatus==="function")peStatus(msg);
+ if(typeof peSyncControls==="function")peSyncControls(true);
+}
+function projApplyFaceTemplate(it,centerL,nL,hitFaceIdx){
+ const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+ for(const t of projFaceTemplates(it.pn)){
+  if(dot(nL,t.n)<0.7)continue; // 点的不是模板那个面，不套
+  const rel=[centerL[0]-t.center[0],centerL[1]-t.center[1],centerL[2]-t.center[2]];
+  if(Math.abs(dot(rel,t.n))>12)continue;
+  if(Math.abs(dot(rel,t.u))>t.w/2+10||Math.abs(dot(rel,t.v))>t.h/2+10)continue;
+  // 种子面：离模板 seed 点最近、朝向与模板法向一致的三角面（展开范围固定，不随点击位置变）
+  let seedTri=hitFaceIdx,bestD=1e18;
+  const pos=it.part.pos,idx=it.part.idx||[];
+  const P=i=>[pos[i*3],-pos[i*3+1],-pos[i*3+2]];
+  for(let ti=0;ti<idx.length/3;ti++){
+   const a=P(idx[ti*3]),b=P(idx[ti*3+1]),c=P(idx[ti*3+2]);
+   const e1=[b[0]-a[0],b[1]-a[1],b[2]-a[2]],e2=[c[0]-a[0],c[1]-a[1],c[2]-a[2]];
+   let n=[e1[1]*e2[2]-e1[2]*e2[1],e1[2]*e2[0]-e1[0]*e2[2],e1[0]*e2[1]-e1[1]*e2[0]];
+   const l=Math.hypot(...n);if(l<1e-9)continue;n=n.map(x=>x/l);
+   if(dot(n,t.n)<0.7)continue;
+   const cen=[(a[0]+b[0]+c[0])/3,(a[1]+b[1]+c[1])/3,(a[2]+b[2]+c[2])/3];
+   const d=Math.hypot(cen[0]-t.seed[0],cen[1]-t.seed[1],cen[2]-t.seed[2]);
+   if(d<bestD){bestD=d;seedTri=ti;}
+  }
+  const faceName=t.name+"·模板";
+  projFace={center:t.center.slice(),n:t.n.slice(),u:t.u.slice(),v:t.v.slice(),
+   faceW:t.w,faceH:t.h,faceName,seedTri,planarRect:false,rectFill:0,longEdgeRatio:0,
+   alignMode:"template",bottomAngDeg:null,template:true};
+  const inv=(function(m){var inv=new THREE.Matrix4();return inv.invert?inv.copy(m).invert():inv.getInverse(m)})(it.mesh.matrixWorld);
+  const rot=new THREE.Matrix3().getNormalMatrix(it.mesh.matrixWorld);
+  const toW=a=>{const m=[a[0],-a[1],-a[2]];const vv=new THREE.Vector3(m[0],m[1],m[2]).applyMatrix3(rot).normalize();return[vv.x,vv.y,vv.z]};
+  const cMp=[t.center[0],-t.center[1],-t.center[2]];
+  const cw=new THREE.Vector3(cMp[0],cMp[1],cMp[2]).applyMatrix4(it.mesh.matrixWorld);
+  projFace.world={center:[cw.x,cw.y,cw.z],u:toW(t.u),v:toW(t.v),n:toW(t.n)};
+  return faceName;
+ }
+ return null;
+}
 function projComputeFace(it,lp,ln,hitFaceIdx){
  const inv=(function(m){var inv=new THREE.Matrix4();return inv.invert?inv.copy(m).invert():inv.getInverse(m)})(it.mesh.matrixWorld);
  const centerL=[lp.x,-lp.y,-lp.z];
  let nL=[ln.x,-ln.y,-ln.z];const nl=Math.hypot(...nL)||1;nL=nL.map(v=>v/nl);
+ const tplName=projApplyFaceTemplate(it,centerL,nL,hitFaceIdx);
+ if(tplName)return tplName;
  // 面内坐标轴：u 右、v 下（LDraw 上 = -y）
  // u=贴纸右、v=贴纸下（与 recttex UV 一致）。u 按世界水平方向定：贴纸在零件那一面上正着贴，长边对长边，不 sideways
  const nW=ln.clone().applyMatrix3(new THREE.Matrix3().getNormalMatrix(it.mesh.matrixWorld)).normalize();
@@ -1429,6 +1504,27 @@ function projComputeFace(it,lp,ln,hitFaceIdx){
  return faceName;
 }
 function projAutoFit(){
+ if(projFace&&projImg&&projFace.template){
+  // 模板面等比例贴（PartDesigner 框内装图）：图片长宽比不变装进模板框，
+  // 刀模比框大等比例缩小、比框小保持刀模真实尺寸不放大；够不到的边留空不硬拉。
+  const rotOdd=((projRot%2)+2)%2===1;
+  let dispW,dispH; // 显示方向的贴纸宽高 LDU
+  if(projImg.mmW>0&&projImg.mmH>0){
+   const mmW=rotOdd?projImg.mmH:projImg.mmW,mmH=rotOdd?projImg.mmW:projImg.mmH;
+   const s=Math.min(1,(projFace.faceW*0.4)/mmW,(projFace.faceH*0.4)/mmH);
+   dispW=mmW*s/0.4;dispH=mmH*s/0.4;
+   projFace.fitScale=s;
+  }else if(projImg.w>0&&projImg.h>0){
+   const ar=rotOdd?projImg.h/projImg.w:projImg.w/projImg.h;
+   dispW=Math.min(projFace.faceW,projFace.faceH*ar);dispH=dispW/ar;
+   projFace.fitScale=null;
+  }
+  if(dispW>0){
+   projFace.sizeOverride=rotOdd?[dispH,dispW]:[dispW,dispH];
+   projOff=[0,0];projScale=100;projAngle=0;
+  }
+  projSyncControls();return;
+ }
  if(projFace&&projImg&&!projFace.crossW&&projFace.faceName.indexOf('跨件填充')<0){
   // 贴上自动居中贴满整面：贴纸矩形=面范围矩形，四角对齐面四角，
   // 上边到面顶边、下边到面底边，不留上面不到/下面不满的边。
@@ -1889,7 +1985,7 @@ function projLibPick(i){
   $('projImgThumb').src=it.url;$('projImgThumb').style.display='inline-block';
   if(projCrossMode){projCrossPreview();
    projStatus('已选图库第 '+(i+1)+' 张。跨件模式：点选多个零件后点「跨件整张覆盖所选零件」');}
-  else if(projSel&&projFace){projAutoFit();projUpdatePreview();projLibArmed=false;projStatus(projFace.sizeOverride?'已自动居中贴满整面、四角对齐：方向不对点「旋转 90°」，调好点「贴到这个零件」':'按刀模真实尺寸只贴这一面：拖贴纸微调，调好点「贴到这个零件」');}
+  else if(projSel&&projFace){projAutoFit();projUpdatePreview();projLibArmed=false;projStatus(projFace.template?'已套模板面，图片等比例贴不拉伸（刀模比框大已等比例缩小）：调好点「贴到这个零件」':projFace.sizeOverride?'已自动居中贴满整面、四角对齐：方向不对点「旋转 90°」，调好点「贴到这个零件」':'按刀模真实尺寸只贴这一面：拖贴纸微调，调好点「贴到这个零件」');}
   else projStatus('已选图库第 '+(i+1)+' 张（'+(it.mmW?it.mmW.toFixed(1)+'×'+it.mmH.toFixed(1)+'mm · ':'')+it.match.replace('自动匹配 ','')+'）。点左边要贴的零件，直接贴上。');
   peSyncControls();peStatus('贴纸已贴合这个面，顺零件形状完整显示，拖动微调后确认返回模型');
  };
@@ -2081,7 +2177,8 @@ function peSyncControls(light){
  if(projSel)$('peTitle').textContent='零件 '+projSel.pn;
  if(projFace)$('peFaceInfo').textContent=projFace.faceName+' · 面约 '+(projFace.faceW*0.4).toFixed(1)+'×'+(projFace.faceH*0.4).toFixed(1)+'mm'
   +(projImg&&projImg.mmW?' · 贴纸 '+projImg.mmW.toFixed(1)+'×'+projImg.mmH.toFixed(1)+'mm（刀模尺寸）':'')
-  +(projFace.sizeOverride?' · 已居中贴满整面':'');
+  +(projFace.template?' · 模板面等比例贴（不拉伸）':projFace.sizeOverride?' · 已居中贴满整面':'');
+ const st=$('peSaveTpl');if(st)st.textContent=projFace.template?'已套模板面（点此更新模板）':'把当前面存为模板（同零件下次自动套）';
  $('peScale').value=projScale;$('peScaleVal').textContent=projScale+'%';
  const total=((projRot*90+projAngle+180)%360+360)%360-180;
  $('peAngle').value=Math.round(total);$('peAngleVal').textContent=Math.round(total)+'°';
@@ -2197,6 +2294,7 @@ $('peImgBtn').onclick=()=>$('projImgFile').click();
 $('peScale').oninput=e=>{projScale=+e.target.value;$('peScaleVal').textContent=projScale+'%';projUpdatePreview();};
 $('peAngle').oninput=e=>{projRot=0;projAngle=+e.target.value;$('peAngleVal').textContent=projAngle+'°';projUpdatePreview();};
 $('peRotate').onclick=()=>{projAngle+=90;projUpdatePreview();peSyncControls(true);};
+$('peSaveTpl').onclick=()=>projSaveFaceTemplate();
 document.addEventListener('keydown',e=>{if(peOpen&&e.key==='Escape')peCancel();});
 /* ===== 保存为 IO：原 IO 文件原样保留，贴纸零件替换原零件那一个摆放 =====
    原理：.io 就是 zip（model.ldr/modelv2.ldr/model2.ldr + CustomParts/ + thumbnail）。
