@@ -142,9 +142,12 @@ body[data-stage-bg=dark] .peStage{background:#3a3d42}
    <input type="file" id="projImgFile" accept="image/*" hidden>
    <img id="projImgThumb" style="display:none">
    <div class="scaleRow"><span>大小</span><input type="range" id="projScale" min="20" max="250" value="100"><span id="projScaleVal">100%</span></div>
+   <div class="scaleRow"><span>拉伸宽</span><input type="range" id="projStretchX" min="20" max="300" value="100"><span id="projStretchXVal">100%</span></div>
+   <div class="scaleRow"><span>拉伸高</span><input type="range" id="projStretchY" min="20" max="300" value="100"><span id="projStretchYVal">100%</span></div>
+   <div class="btnRow"><button class="btn" id="projStretchFit">拉满整面</button><button class="btn" id="projStretchReset">还原比例</button></div>
    <div class="scaleRow"><span>旋转</span><input type="range" id="projAngleRange" min="-180" max="180" value="0"><span id="projAngleVal">0°</span></div>
    <button class="btn" id="projRotate">旋转 90°</button>
-   <p class="small">平面件贴上自动对齐面四角，方向不对点「旋转 90°」；异形件按刀模真实尺寸只贴点击的那一个面，侧面不包过去。直接拖贴纸移动，滚轮调大小；调好点「贴到这个零件」。</p>
+   <p class="small">平面件贴上自动对齐面四角，方向不对点「旋转 90°」；异形件按刀模真实尺寸只贴点击的那一个面，侧面不包过去。直接拖贴纸移动，滚轮调大小；拉伸宽/高分别拉，内容够不到顶就拉高或点「拉满整面」；调好点「贴到这个零件」。</p>
   </section>
   <section class="only-project">
    <h2><i>3</i>贴上</h2>
@@ -185,7 +188,7 @@ body[data-stage-bg=dark] .peStage{background:#3a3d42}
  <div class="peBody">
   <div class="peStage">
    <canvas id="peCanvas"></canvas>
-   <div class="stageHint">拖贴纸移动 · 滚轮调大小 · Alt+拖旋转 · 拖空白转视角 · 点零件其他面可换面</div>
+   <div class="stageHint">拖贴纸移动 · 滚轮调大小 · 右边拉伸宽/高 · Alt+拖旋转 · 拖空白转视角 · 点零件其他面可换面</div>
   </div>
   <div class="peSide">
    <h3><i>1</i>选透明贴纸（对应这个零件的面）</h3>
@@ -195,10 +198,13 @@ body[data-stage-bg=dark] .peStage{background:#3a3d42}
    <img id="peThumb" style="display:none;width:100%;height:100px;object-fit:contain;border-radius:12px;border:1px solid #e6e6e6;background:repeating-conic-gradient(#eee 0 25%,#fff 0 50%) 0 0/16px 16px">
    <h3><i>2</i>调整位置</h3>
    <div class="scaleRow"><span>大小</span><input type="range" id="peScale" min="20" max="250" value="100"><span id="peScaleVal">100%</span></div>
+   <div class="scaleRow"><span>拉伸宽</span><input type="range" id="peStretchX" min="20" max="300" value="100"><span id="peStretchXVal">100%</span></div>
+   <div class="scaleRow"><span>拉伸高</span><input type="range" id="peStretchY" min="20" max="300" value="100"><span id="peStretchYVal">100%</span></div>
+   <div class="btnRow"><button class="btn" id="peStretchFit">拉满整面</button><button class="btn" id="peStretchReset">还原比例</button></div>
    <div class="scaleRow"><span>旋转</span><input type="range" id="peAngle" min="-180" max="180" value="0"><span id="peAngleVal">0°</span></div>
    <button class="btn" id="peRotate">旋转 90°</button>
    <button class="btn" id="peSaveTpl">把当前面存为模板（同零件下次自动套）</button>
-   <p class="small">贴纸按刀模真实尺寸只贴这一个面，侧面不包过去，超出这个面裁掉。透明区不显示，只留图案。异形件可预先把贴图面存为模板（如 42531 外侧面已内置）：点同零件直接套模板，图片等比例装进模板框不拉伸，刀模比框大等比例缩小。</p>
+   <p class="small">贴纸按刀模真实尺寸只贴这一个面，侧面不包过去，超出这个面裁掉。透明区不显示，只留图案。异形件可预先把贴图面存为模板（如 42531 外侧面已内置）：点同零件直接套模板，图片默认等比例装进模板框，刀模比框大等比例缩小；内容够不到顶/边时，用拉伸宽/高分别拉，或点「拉满整面」一键拉到四边。</p>
    <button class="btn" id="peCrossBtn">这张贴纸要跨多个零件填充 →</button>
    <p id="peStatus"></p>
    <div class="peFoot">
@@ -895,7 +901,7 @@ let projLib=[],projLibSel=-1,projLibArmed=false;
 let peOpen=false;
 let projIoRaw=null; // 原始 IO 文件 {name,buf}，保存 IO 时原样保留其余文件
 let projLibs=null,projScene=null,projCam=null,projRenderer=null,projGroup=null,projItems=[],projData=null,projSel=null,projFace=null,projPreview=null,projImg=null;
-let projOrbit={az:-0.66,pol:1.08,dist:900,tx:0,ty:0,tz:0},projRadius=300,projScale=100,projRot=0,projOff=[0,0],projAngle=0;
+let projOrbit={az:-0.66,pol:1.08,dist:900,tx:0,ty:0,tz:0},projRadius=300,projScale=100,projRot=0,projOff=[0,0],projAngle=0,projStretchX=100,projStretchY=100;
 function loadScript(src){return new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=()=>rej(new Error('加载失败 '+src));document.head.appendChild(s)})}
 function ensureProjLibs(){
  if(!projLibs)projLibs=(async()=>{
@@ -1135,7 +1141,7 @@ function projPick(cx,cy){
  const hit=hits[0],it=hit.object.userData.item;
  if(projEditing>=0&&projSel&&it!==projSel){
   projStatus('正在编辑清单第 '+(projEditing+1)+' 张，先点「确认修改」锁定，再选其他零件');return;}
- projSel=it;projRot=0;projAngle=0;projOff=[0,0];projScale=100;{const sc=$('projScale');if(sc){sc.value=100;$('projScaleVal').textContent='100%'}}
+ projSel=it;projRot=0;projAngle=0;projOff=[0,0];projScale=100;projStretchX=100;projStretchY=100;{const sc=$('projScale');if(sc){sc.value=100;$('projScaleVal').textContent='100%'}}
  const inv=(function(m){var inv=new THREE.Matrix4();return inv.invert?inv.copy(m).invert():inv.getInverse(m)})(it.mesh.matrixWorld);
  const lp=hit.point.clone().applyMatrix4(inv);
  let ln=hit.face?hit.face.normal.clone().normalize():new THREE.Vector3(0,1,0);
@@ -1521,7 +1527,7 @@ function projAutoFit(){
   }
   if(dispW>0){
    projFace.sizeOverride=rotOdd?[dispH,dispW]:[dispW,dispH];
-   projOff=[0,0];projScale=100;projAngle=0;
+   projOff=[0,0];projScale=100;projAngle=0;projStretchX=100;projStretchY=100;
   }
   projSyncControls();return;
  }
@@ -1549,7 +1555,7 @@ function projAutoFit(){
   }
   if(fit){
    projFace.sizeOverride=[projFace.faceW,projFace.faceH];
-   projOff=[0,0];projScale=100;projAngle=0;
+   projOff=[0,0];projScale=100;projAngle=0;projStretchX=100;projStretchY=100;
   }else{
    delete projFace.sizeOverride;
   }
@@ -1560,7 +1566,7 @@ function projCenter(){
  const c=projFace.center,u=projFace.u,v=projFace.v;
  return[c[0]+u[0]*projOff[0]+v[0]*projOff[1],c[1]+u[1]*projOff[0]+v[1]*projOff[1],c[2]+u[2]*projOff[0]+v[2]*projOff[1]];
 }
-function projStickerSize(){
+function projBaseStickerSize(){
  if(!projFace)return[10,10];
  if(projFace.sizeOverride){const o=projFace.sizeOverride,sw=((projRot%2)+2)%2===1;
   return[(sw?o[1]:o[0])*projScale/100,(sw?o[0]:o[1])*projScale/100];}
@@ -1574,6 +1580,35 @@ function projStickerSize(){
   if(projImg){const ar=projImg.w/projImg.h;if(W/H>ar)W=H*ar;else H=W/ar;}
  }
  const s=projScale/100;return[W*s,H*s];
+}
+// 拉伸：宽/高分别拉（默认100%=等比例原样）。拉高能把内容拉到顶部/底部，
+// 拉宽能拉到左右边；导出 texDat/保存IO 用同一个 projStickerSize，拉伸跟着走。
+function projStickerSize(){
+ const[W,H]=projBaseStickerSize();
+ if(projFace&&projFace.crossW)return[W,H]; // 跨件整张覆盖不拉伸
+ return[W*projStretchX/100,H*projStretchY/100];
+}
+function projSyncStretchControls(){
+ for(const[id,val]of[['projStretchX',projStretchX],['projStretchY',projStretchY],
+                      ['peStretchX',projStretchX],['peStretchY',projStretchY]]){
+  const el=$(id);if(el)el.value=val;
+  const lab=$(id+'Val');if(lab)lab.textContent=Math.round(val)+'%';}
+}
+function projResetStretch(){
+ projStretchX=100;projStretchY=100;projSyncStretchControls();projUpdatePreview();
+ const t='已还原比例（拉伸宽/高 100%）';projStatus(t);if(typeof peStatus==='function')peStatus(t);
+}
+function projStretchToFace(){
+ if(!projFace||!projImg){const t='先选零件面和贴纸，再拉满整面';projStatus(t);if(typeof peStatus==='function')peStatus(t);return;}
+ const[W,H]=projBaseStickerSize();if(!(W>0&&H>0))return;
+ const clamp=x=>Math.max(20,Math.min(300,Math.round(x)));
+ projStretchX=clamp(projFace.faceW/W*100);
+ projStretchY=clamp(projFace.faceH/H*100);
+ projOff=[0,0]; // 居中，四边对齐面四边，内容到顶到底
+ projSyncStretchControls();projUpdatePreview();
+ const[fw,fh]=projStickerSize();
+ const t='已拉满整面：拉伸宽 '+projStretchX+'% · 拉伸高 '+projStretchY+'%，贴纸 '+(fw*0.4).toFixed(1)+'×'+(fh*0.4).toFixed(1)+'mm 对齐面四边（内容到顶到底）';
+ projStatus(t);if(typeof peStatus==='function')peStatus(t);
 }
 function projAxes(){
  let{u,v}=projFace;
@@ -1699,6 +1734,7 @@ function projSurfacePatch(){
  return tris.length?tris:null;
 }
 function projSyncControls(){
+ projSyncStretchControls();
  const sc=$('projScale');if(sc){sc.value=projScale;$('projScaleVal').textContent=projScale+'%';}
  const total=((projRot*90+projAngle+180)%360+360)%360-180;
  const ar=$('projAngleRange');if(ar){ar.value=Math.round(total);$('projAngleVal').textContent=Math.round(total)+'°';}
@@ -1784,7 +1820,7 @@ function projEditItem(i){
  const pr=it.custom.proj;
  projDisposeMesh(it._lockedMesh);it._lockedMesh=null;
  projSel=pr.sel;projFace=JSON.parse(JSON.stringify(pr.face));
- projImg=pr.img;projScale=pr.scale;projRot=pr.rot;projAngle=pr.angle;projOff=pr.off.slice();
+ projImg=pr.img;projScale=pr.scale;projRot=pr.rot;projAngle=pr.angle;projOff=pr.off.slice();projStretchX=pr.stretchX||100;projStretchY=pr.stretchY||100;
  projEditing=i;projArmed=true;
  projItems.forEach(x=>{if(x.mesh.material.emissive)x.mesh.material.emissive.setHex(x===projSel?0x442200:0x000000)});
  $('projSel').innerHTML='编辑清单第 '+(i+1)+' 张 · <b>'+projSel.pn+'</b> · '+projFace.faceName+'。拖动/滚轮/滑杆调整，点「确认修改」重新锁定。';
@@ -1799,7 +1835,7 @@ async function projApplySticker(){
  const pnClean=String(projSel.pn).replace(/\s+copy(\s+\d+)?$/i,'').replace(/\.dat$/i,'');
  const known=BASES.find(b=>b[0].toLowerCase()===pnClean.toLowerCase());
  const face=projFace,sel=projSel,img=projImg;
- const proj={sel,face:JSON.parse(JSON.stringify(face)),scale:projScale,rot:projRot,angle:projAngle,off:projOff.slice(),img};
+ const proj={sel,face:JSON.parse(JSON.stringify(face)),scale:projScale,rot:projRot,angle:projAngle,off:projOff.slice(),stretchX:projStretchX,stretchY:projStretchY,img};
  const editing=projEditing>=0&&items[projEditing];
  const item=editing?items[projEditing]:{blob:img.blob,name:img.name,base:known?known[0]+'tex.dat':pnClean+'tex.dat',
   match:'项目模式 · '+sel.pn+' '+face.faceName,
@@ -1809,10 +1845,10 @@ async function projApplySticker(){
  item.blob=img.blob;item._thumb=null;item.match='项目模式 · '+sel.pn+' '+face.faceName;
  item.custom.proj=proj;
  item.custom.texDat=(name)=>{const pr=item.custom.proj;
-  const keepSel=projSel,keepFace=projFace,keepScale=projScale,keepRot=projRot,keepImg=projImg,keepOff=projOff,keepAngle=projAngle;
-  projSel=pr.sel;projFace=JSON.parse(JSON.stringify(pr.face));projScale=pr.scale;projRot=pr.rot;projImg=pr.img;projOff=pr.off.slice();projAngle=pr.angle;
+  const keepSel=projSel,keepFace=projFace,keepScale=projScale,keepRot=projRot,keepImg=projImg,keepOff=projOff,keepAngle=projAngle,keepSX=projStretchX,keepSY=projStretchY;
+  projSel=pr.sel;projFace=JSON.parse(JSON.stringify(pr.face));projScale=pr.scale;projRot=pr.rot;projImg=pr.img;projOff=pr.off.slice();projAngle=pr.angle;projStretchX=pr.stretchX||100;projStretchY=pr.stretchY||100;
   const out=projTexDat(name);
-  projSel=keepSel;projFace=keepFace;projScale=keepScale;projRot=keepRot;projImg=keepImg;projOff=keepOff;projAngle=keepAngle;return out;};
+  projSel=keepSel;projFace=keepFace;projScale=keepScale;projRot=keepRot;projImg=keepImg;projOff=keepOff;projAngle=keepAngle;projStretchX=keepSX;projStretchY=keepSY;return out;};
  if(!editing)items.push(item);
  // 锁定确认：预览转锁定层留在零件上，解除武装，点其他零件不跳转不消失
  if(!projPreview)projUpdatePreview();
@@ -1901,7 +1937,7 @@ async function projCrossFill(){
    faceW:W,faceH:H,faceName:c.face.faceName+'·跨件填充',seedTri:c.face.seedTri,
    sizeOverride:[W,H],
    world:{center:comb.center,u:comb.U,v:comb.V,n:comb.N}};
-  projImg=img;projScale=100;projRot=0;projAngle=0;projOff=[0,0];projEditing=-1;projArmed=true;
+  projImg=img;projScale=100;projRot=0;projAngle=0;projOff=[0,0];projStretchX=100;projStretchY=100;projEditing=-1;projArmed=true;
   projUpdatePreview();
   if(!projPreview){projStatus(it.pn+' 表面不在贴纸范围内，跳过填充');continue;}
   await projApplySticker();
@@ -1930,10 +1966,10 @@ async function projCrossApply(){
   match:'跨件整张覆盖 · '+projCross.map(c=>c.it.pn).join('+')+' · '+(comb.W*0.4).toFixed(1)+'×'+(comb.H*0.4).toFixed(1)+'mm 不切分盖缝',
   custom:{pn:sel.pn,knownBase:known?known[0]+'tex.dat':null,pseudo,
    placement:sel.inst&&sel.inst.mLdr?{pn:sel.inst.pn||sel.pn,mLdr:sel.inst.mLdr.slice(),color:sel.inst.color}:null,
-   texDat:(name)=>{const ks=projSel,kf=projFace,kr=projRot,ki=projImg;
-    projSel=sel;projFace=savedFace;projRot=0;projImg=img;
+   texDat:(name)=>{const ks=projSel,kf=projFace,kr=projRot,ki=projImg,ksx=projStretchX,ksy=projStretchY;
+    projSel=sel;projFace=savedFace;projRot=0;projImg=img;projStretchX=100;projStretchY=100;
     const out=projTexDat(name);
-    projSel=ks;projFace=kf;projRot=kr;projImg=ki;return out;}}});
+    projSel=ks;projFace=kf;projRot=kr;projImg=ki;projStretchX=ksx;projStretchY=ksy;return out;}}});
  const crossItem=items[items.length-1];
  crossItem._lockedMeshes=projCrossPreviews;projCrossPreviews=[];
  projArmed=false;projLibArmed=false;
@@ -1978,14 +2014,14 @@ async function projSheetImport(files){
 }
 function projLibPick(i){
  const it=projLib[i];if(!it)return;
- projLibSel=i;projLibArmed=true;projArmed=true;projRot=0;projAngle=0;projOff=[0,0];projScale=100;renderProjLib();
+ projLibSel=i;projLibArmed=true;projArmed=true;projRot=0;projAngle=0;projOff=[0,0];projScale=100;projStretchX=100;projStretchY=100;renderProjLib();
  const img=new Image();
  img.onload=async()=>{
   projImg={blob:it.blob,name:it.name,img,w:img.naturalWidth,h:img.naturalHeight,libIndex:i,mmW:it.mmW,mmH:it.mmH};
   $('projImgThumb').src=it.url;$('projImgThumb').style.display='inline-block';
   if(projCrossMode){projCrossPreview();
    projStatus('已选图库第 '+(i+1)+' 张。跨件模式：点选多个零件后点「跨件整张覆盖所选零件」');}
-  else if(projSel&&projFace){projAutoFit();projUpdatePreview();projLibArmed=false;projStatus(projFace.template?'已套模板面，图片等比例贴不拉伸（刀模比框大已等比例缩小）：调好点「贴到这个零件」':projFace.sizeOverride?'已自动居中贴满整面、四角对齐：方向不对点「旋转 90°」，调好点「贴到这个零件」':'按刀模真实尺寸只贴这一面：拖贴纸微调，调好点「贴到这个零件」');}
+  else if(projSel&&projFace){projAutoFit();projUpdatePreview();projLibArmed=false;projStatus(projFace.template?'已套模板面，图片默认等比例贴（刀模比框大已等比例缩小）：内容够不到顶就拉「拉伸高」或点「拉满整面」，调好点「贴到这个零件」':projFace.sizeOverride?'已自动居中贴满整面、四角对齐：方向不对点「旋转 90°」，调好点「贴到这个零件」':'按刀模真实尺寸只贴这一面：拖贴纸微调，调好点「贴到这个零件」');}
   else projStatus('已选图库第 '+(i+1)+' 张（'+(it.mmW?it.mmW.toFixed(1)+'×'+it.mmH.toFixed(1)+'mm · ':'')+it.match.replace('自动匹配 ','')+'）。点左边要贴的零件，直接贴上。');
   peSyncControls();peStatus('贴纸已贴合这个面，顺零件形状完整显示，拖动微调后确认返回模型');
  };
@@ -2058,11 +2094,15 @@ $('projImgFile').onchange=async e=>{
  const url=URL.createObjectURL(f),img=new Image();
  img.onload=()=>{projImg={blob:f,name:f0.name.replace(/\.[^.]+$/,''),img,w:img.naturalWidth,h:img.naturalHeight};
   $('projImgThumb').src=url;$('projImgThumb').style.display='inline-block';
-  projOff=[0,0];projAngle=0;projScale=100;projArmed=true;projAutoFit();projUpdatePreview();projCrossPreview();peSyncControls();
+  projOff=[0,0];projAngle=0;projScale=100;projStretchX=100;projStretchY=100;projArmed=true;projAutoFit();projUpdatePreview();projCrossPreview();peSyncControls();
   projStatus(projCrossMode&&projCross.length>=2?'贴纸图已载入，已整张覆盖预览，点「跨件整张覆盖所选零件」确认':projSel?('贴纸图已载入，已预览贴到 '+projSel.pn+' '+projFace.faceName+'，点「贴到这个零件」确认'):'贴纸图已载入，先点选零件');};
  img.src=url;
 };
 $('projScale').oninput=e=>{projScale=+e.target.value;$('projScaleVal').textContent=projScale+'%';projUpdatePreview()};
+$('projStretchX').oninput=e=>{projStretchX=+e.target.value;projSyncStretchControls();projUpdatePreview()};
+$('projStretchY').oninput=e=>{projStretchY=+e.target.value;projSyncStretchControls();projUpdatePreview()};
+$('projStretchFit').onclick=()=>projStretchToFace();
+$('projStretchReset').onclick=()=>projResetStretch();
 $('projRotate').onclick=()=>{projAngle+=90;projUpdatePreview()};
 $('projAngleRange').oninput=e=>{projRot=0;projAngle=+e.target.value;projUpdatePreview()};
 $('projApply').onclick=projApplySticker;
@@ -2131,7 +2171,7 @@ function peInit(){
    if(hits.length&&hits[0].faceIndex!=null&&hits[0].faceIndex!==projFace.seedTri){
     const ln=hits[0].face?hits[0].face.normal.clone().normalize():new THREE.Vector3(0,1,0);
     projComputeFace(projSel,hits[0].point.clone(),ln,hits[0].faceIndex);
-    projOff=[0,0];projAngle=0;projRot=0;projScale=100;
+    projOff=[0,0];projAngle=0;projRot=0;projScale=100;projStretchX=100;projStretchY=100;
     if(projImg){projArmed=true;projAutoFit();projUpdatePreview();}
     peSyncControls();
     peStatus('已换到 '+projFace.faceName+'，选贴纸或拖动微调，贴好确认返回模型');
@@ -2177,8 +2217,9 @@ function peSyncControls(light){
  if(projSel)$('peTitle').textContent='零件 '+projSel.pn;
  if(projFace)$('peFaceInfo').textContent=projFace.faceName+' · 面约 '+(projFace.faceW*0.4).toFixed(1)+'×'+(projFace.faceH*0.4).toFixed(1)+'mm'
   +(projImg&&projImg.mmW?' · 贴纸 '+projImg.mmW.toFixed(1)+'×'+projImg.mmH.toFixed(1)+'mm（刀模尺寸）':'')
-  +(projFace.template?' · 模板面等比例贴（不拉伸）':projFace.sizeOverride?' · 已居中贴满整面':'');
+  +(projFace.template?' · 模板面默认等比例（可拉伸宽/高）':projFace.sizeOverride?' · 已居中贴满整面':'');
  const st=$('peSaveTpl');if(st)st.textContent=projFace.template?'已套模板面（点此更新模板）':'把当前面存为模板（同零件下次自动套）';
+ projSyncStretchControls();
  $('peScale').value=projScale;$('peScaleVal').textContent=projScale+'%';
  const total=((projRot*90+projAngle+180)%360+360)%360-180;
  $('peAngle').value=Math.round(total);$('peAngleVal').textContent=Math.round(total)+'°';
@@ -2192,7 +2233,7 @@ function peSyncControls(light){
 function peOpenEditor(){
  if(projCrossMode||!projSel||!projFace)return;
  peInit();
- peSnapshot={scale:projScale,angle:projAngle,rot:projRot,off:projOff.slice(),
+ peSnapshot={scale:projScale,angle:projAngle,rot:projRot,off:projOff.slice(),stretchX:projStretchX,stretchY:projStretchY,
   img:projImg,armed:projArmed,editing:projEditing,libSel:projLibSel,
   face:JSON.parse(JSON.stringify(projFace))};
  // 清掉上一个零件的克隆（几何与模型共用，不释放）
@@ -2254,7 +2295,7 @@ function peCancel(){
  if(!peOpen)return;
  const snap=peSnapshot;
  if(snap){
-  projScale=snap.scale;projAngle=snap.angle;projRot=snap.rot;projOff=snap.off.slice();
+  projScale=snap.scale;projAngle=snap.angle;projRot=snap.rot;projOff=snap.off.slice();projStretchX=snap.stretchX||100;projStretchY=snap.stretchY||100;
   projImg=snap.img;projLibSel=snap.libSel;projFace=JSON.parse(JSON.stringify(snap.face));
   if(snap.editing>=0){
    // 编辑中取消：恢复原样并重新锁定，不丢已贴的
@@ -2292,6 +2333,10 @@ $('peCrossBtn').onclick=()=>{
 };
 $('peImgBtn').onclick=()=>$('projImgFile').click();
 $('peScale').oninput=e=>{projScale=+e.target.value;$('peScaleVal').textContent=projScale+'%';projUpdatePreview();};
+$('peStretchX').oninput=e=>{projStretchX=+e.target.value;projSyncStretchControls();projUpdatePreview();};
+$('peStretchY').oninput=e=>{projStretchY=+e.target.value;projSyncStretchControls();projUpdatePreview();};
+$('peStretchFit').onclick=()=>projStretchToFace();
+$('peStretchReset').onclick=()=>projResetStretch();
 $('peAngle').oninput=e=>{projRot=0;projAngle=+e.target.value;$('peAngleVal').textContent=projAngle+'°';projUpdatePreview();};
 $('peRotate').onclick=()=>{projAngle+=90;projUpdatePreview();peSyncControls(true);};
 $('peSaveTpl').onclick=()=>projSaveFaceTemplate();
