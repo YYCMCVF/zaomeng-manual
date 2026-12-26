@@ -147,6 +147,7 @@ body.embed .hint{display:none}
 <div id="loading"><img id="loadCover" alt=""><div id="loadPct">0%</div><div id="loadBarWrap"><div id="loadBar"></div></div><div id="loadText">正在加载3D模型…</div><div id="loadSub"></div></div>
 <script src="/vendor/three.min.js"></script>
 <script src="/vendor/pako.min.js"></script>
+<script src="js/brick3d-core.js?v=20261226.1"></script>
 <script>
 (function(){
 'use strict';
@@ -677,91 +678,15 @@ function projectHotspots(){
 }
 // 曲面平滑法线：同位置顶点中，面法线夹角<40°的才互相平均（圆柱/曲面棱面变顺滑），
 // 直角/大角度边不平均，砖块棱角保持锐利。返回新的 normal 数组。
-function smoothNormals(pos,idx,deg){
-  var nv=pos.length/3, vn=new Float32Array(pos.length), out=new Float32Array(pos.length);
-  for(var t=0;t<idx.length;t+=3){
-    var a=idx[t]*3,b=idx[t+1]*3,c=idx[t+2]*3;
-    var ux=pos[b]-pos[a],uy=pos[b+1]-pos[a+1],uz=pos[b+2]-pos[a+2];
-    var vx=pos[c]-pos[a],vy=pos[c+1]-pos[a+1],vz=pos[c+2]-pos[a+2];
-    var nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx;
-    vn[a]+=nx;vn[a+1]+=ny;vn[a+2]+=nz;
-    vn[b]+=nx;vn[b+1]+=ny;vn[b+2]+=nz;
-    vn[c]+=nx;vn[c+1]+=ny;vn[c+2]+=nz;
-  }
-  var COS=Math.cos((deg||40)*Math.PI/180), map=new Map();
-  for(var i=0;i<nv;i++){
-    var k=Math.round(pos[i*3]*100)+','+Math.round(pos[i*3+1]*100)+','+Math.round(pos[i*3+2]*100);
-    var g=map.get(k); if(g)g.push(i); else map.set(k,[i]);
-  }
-  map.forEach(function(g){
-    if(g.length===1){var i=g[0]*3,l=Math.hypot(vn[i],vn[i+1],vn[i+2])||1;
-      out[i]=vn[i]/l;out[i+1]=vn[i+1]/l;out[i+2]=vn[i+2]/l;return;}
-    var clusters=[];
-    g.forEach(function(vi){
-      var i=vi*3,l=Math.hypot(vn[i],vn[i+1],vn[i+2])||1;
-      var dx=vn[i]/l,dy=vn[i+1]/l,dz=vn[i+2]/l,placed=false;
-      for(var ci=0;ci<clusters.length;ci++){
-        var cl=clusters[ci],cl2=Math.hypot(cl[0],cl[1],cl[2])||1;
-        if((cl[0]*dx+cl[1]*dy+cl[2]*dz)/cl2>COS){cl[0]+=vn[i];cl[1]+=vn[i+1];cl[2]+=vn[i+2];cl[3].push(vi);placed=true;break;}
-      }
-      if(!placed)clusters.push([vn[i],vn[i+1],vn[i+2],[vi]]);
-    });
-    clusters.forEach(function(cl){
-      var l=Math.hypot(cl[0],cl[1],cl[2])||1;
-      cl[3].forEach(function(vi){out[vi*3]=cl[0]/l;out[vi*3+1]=cl[1]/l;out[vi*3+2]=cl[2]/l;});
-    });
-  });
-  return out;
-}
+var smoothNormals=brickSmoothNormals; /* 共用核心 */
 
 // 高对比摄影棚环境贴图：金属件反射出亮高光+暗块面才读成金属（three r108 无 RoomEnvironment，用自制 CubeTexture）
-function createStudioEnv(){
-  if(!THREE.CubeTexture||typeof document==='undefined')return null;
-  function makeFace(top,bottom,gx,gy,gr,ga){
-    var c=document.createElement('canvas');c.width=128;c.height=128;
-    var ctx=c.getContext('2d');
-    var g=ctx.createLinearGradient(0,0,0,128);g.addColorStop(0,top);g.addColorStop(1,bottom);
-    ctx.fillStyle=g;ctx.fillRect(0,0,128,128);
-    var halo=ctx.createRadialGradient(gx,gy,2,gx,gy,gr);
-    halo.addColorStop(0,'rgba(255,255,255,'+ga+')');
-    halo.addColorStop(.4,'rgba(255,255,255,'+(ga*.4).toFixed(3)+')');
-    halo.addColorStop(1,'rgba(255,255,255,0)');
-    ctx.fillStyle=halo;ctx.fillRect(0,0,128,128);
-    return c;
-  }
-  var tex=new THREE.CubeTexture([
-    makeFace('#ffffff','#707070',40,22,80,.85),
-    makeFace('#f2f2f2','#646464',92,40,74,.7),
-    makeFace('#ffffff','#d9d9d9',64,34,78,.9),
-    makeFace('#909090','#747474',64,104,60,.25),
-    makeFace('#ffffff','#7a7a7a',48,26,82,.85),
-    makeFace('#f5f5f5','#6a6a6a',96,54,76,.7)
-  ]);
-  tex.needsUpdate=true;
-  if(THREE.sRGBEncoding)tex.encoding=THREE.sRGBEncoding;
-  return tex;
-}
+function createStudioEnv(){return brickStudioEnv(THREE);}
 var studioEnv=null;
-function isSilverColor(c,code){
-  var name=String((c&&c.name)||'');
-  if(/gold|copper|bronze/i.test(name))return false;
-  return /silver|chrome/i.test(name)||[82,83,189,383].indexOf(Number(code))>=0;
-}
-function isGoldColor(c,code){
-  var name=String((c&&c.name)||'');
-  return /gold/i.test(name)||[297,334].indexOf(Number(code))>=0;
-}
-function isMetalColor(c,code){
-  var name=String((c&&c.name)||'');
-  if(/chrome|metal|gold|silver|pearl|copper|bronze/i.test(name))return true;
-  return [82,83,84,85,189,297,298,299,300,334,383].indexOf(Number(code))>=0;
-}
-function isHosePart(part){
-  var pn=String((part&&part.pn)||'');
-  if(/hose|tube|ribbed|flex|71949|71944|72853|57519|57539|rb-57519-3713/i.test(pn))return true;
-  // 无原生描边且面数极多的弯曲件（软管类）同样处理，避免自动补描边画乱
-  return !(part&&part.edge&&part.edge.length)&&part&&part.idx&&part.idx.length/3>15000;
-}
+var isSilverColor=brickIsSilverColor;
+var isGoldColor=brickIsGoldColor;
+var isMetalColor=brickIsMetalColor;
+var isHosePart=brickIsHosePart;
 function init(scene,product){
   renderer=new THREE.WebGLRenderer({canvas:canvas,antialias:true,alpha:true});
   renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,window.innerWidth<760?1.5:2));
@@ -777,18 +702,11 @@ function init(scene,product){
   var rim=new THREE.DirectionalLight(0xf2f2f2,0.10);rim.position.set(60,-100,-400);scene3.add(rim);
   bounds=sceneBounds(scene);
   center={x:(bounds.min[0]+bounds.max[0])/2,y:(bounds.min[1]+bounds.max[1])/2,z:(bounds.min[2]+bounds.max[2])/2};
-  var geoCache={},matCache={},edgeCache={},printCache={};var printMat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:0.2,metalness:0,side:THREE.DoubleSide});
+  var geoCache={},matCache={},edgeCache={},printCache={};var printMat=brickPrintVertexMaterial(THREE);
   // 5 款统一默认描边：浅色零件深色描边，黑色/深色零件白色描边
   // （厨房以浅色为主所以黑描边明显；丰田/兰博/机械狗黑零件多，黑描边画在黑零件上看不见）。
-  var edgeMat=new THREE.LineBasicMaterial({color:0x1a1a1a,transparent:true,opacity:0.45});
-  var edgeMatWhite=new THREE.LineBasicMaterial({color:0xc8ccd2,transparent:true,opacity:0.32});
-  function edgeMatFor(hex){
-    var h=String(hex||'').replace('#','');
-    if(h.length!==6)return edgeMat;
-    var r=parseInt(h.slice(0,2),16),g=parseInt(h.slice(2,4),16),b=parseInt(h.slice(4,6),16);
-    var bright=(0.299*r+0.587*g+0.114*b)/255;
-    return bright<0.25?edgeMatWhite:edgeMat;
-  }
+  var _edgeMatCache={};
+  function edgeMatFor(hex){var k=String(hex||'');return _edgeMatCache[k]||(_edgeMatCache[k]=brickEdgeMaterial(THREE,hex));}
   (scene.parts||[]).forEach(function(p,pi){
     var geo=new THREE.BufferGeometry();
     geo.addAttribute('position',new THREE.BufferAttribute(new Float32Array(p.pos),3));
@@ -804,14 +722,7 @@ function init(scene,product){
     var vcol=!!(scene.parts[inst.p]&&scene.parts[inst.p].col);
     var key=inst.c+'_'+(c.alpha<255?'t':'o')+(hose?'_hose':'')+(vcol?'_vc':'');
     if(!matCache[key]){
-      var metal=isMetalColor(c,inst.c)&&!(c.alpha<255);
-      var silver=metal&&isSilverColor(c,inst.c);
-      var gold=metal&&isGoldColor(c,inst.c);
-      var black=!metal&&/^black$/i.test(String(c.name||''));
-      matCache[key]=new THREE.MeshStandardMaterial({color:vcol?'#ffffff':silver?'#C9CDD2':gold?'#C9971F':black?'#101012':c.hex,vertexColors:vcol,
-        roughness:silver?0.08:gold?0.14:metal?0.16:black?0.18:hose?0.68:0.28,metalness:metal?0.92:0,
-        envMap:(metal||black||hose)?studioEnv:null,envMapIntensity:silver?1.9:gold?1.6:metal?1.45:black?0.6:hose?0.28:0,
-        transparent:c.alpha<255,opacity:c.alpha<255?Math.max(0.25,c.alpha/255):1,side:hose?THREE.DoubleSide:THREE.FrontSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1});
+      matCache[key]=brickMaterial(THREE,c,inst.c,hose,studioEnv,vcol);
     }
     var mesh=new THREE.Mesh(geo,matCache[key]);
     var m=inst.m||[1,0,0,0,0,1,0,0,0,0,1,0];
@@ -853,11 +764,9 @@ function init(scene,product){
         pg.setIndex(new THREE.BufferAttribute(new Uint32Array(pr.idx||[]),1));
         var pmat=printMat;
         if(pr.img&&pr.uv){var pimg=new Image();var ptex=new THREE.Texture(pimg);
-          ptex.premultiplyAlpha=false;if(THREE.RGBAFormat)ptex.format=THREE.RGBAFormat;
-          if(THREE.sRGBEncoding)ptex.encoding=THREE.sRGBEncoding;
-          try{ptex.anisotropy=Math.min(16,renderer.capabilities.getMaxAnisotropy());}catch(e){}
+          brickSetupPrintTexture(THREE,ptex,renderer);
           pimg.onload=function(){ptex.needsUpdate=true;};pimg.src=pr.img;
-          pmat=new THREE.MeshBasicMaterial({map:ptex,transparent:true,alphaTest:0.05,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});}
+          pmat=brickPrintMaterial(THREE,ptex);}
         printCache[inst.p]={geo:pg,mat:pmat};}
       printMesh=new THREE.Mesh(printCache[inst.p].geo,printCache[inst.p].mat);
       printMesh.matrixAutoUpdate=false;printMesh.matrix.copy(mesh.matrix);group.add(printMesh);
