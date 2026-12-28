@@ -5,7 +5,7 @@
    - 摆拍页是本地单文件，sync.py 把本文件整段注入标记之间（离线可用）
    内容：渲染材质/描边/软管判定/平滑法线/影棚环境 + IO 解析/移印贴纸烘焙
    ============================================================ */
-var BRICK3D_CORE_VERSION='20261228.3';
+var BRICK3D_CORE_VERSION='20261228.4';
 function brickIsSilverColor(c,code){
   var name=String((c&&c.name)||'');
   if(/gold|copper|bronze/i.test(name))return false;
@@ -36,73 +36,31 @@ function brickEdgeMaterial(THREE,hex){
   var dark=brickHexBright(hex)<0.25;
   return new THREE.LineBasicMaterial({color:dark?0xc8ccd2:0x1a1a1a,transparent:true,opacity:dark?0.32:0.45});
 }
-/* 描边几何（三处统一，2026-12-28 修弯管排线）：
-   病根：旧补边用 EdgesGeometry(geo,15)，零件几何是未焊接的三角汤，
-   曲面每条分段边都是"边界边"被无条件画出，弯管/圆环表面密密麻麻像线稿，
-   调角度阈值也去不掉（边界边不受阈值控制）。
-   改法：先按位置焊接顶点，只保留被两个面共享、且两面夹角>40°的真实锐边，
-   再合并原生 type-2 边（已按>=7LDU过滤，重合的去重）；软管不描边。
-   阈值实测（bike 249件）：35°合并原生边20184段、25°22318段，25°车架分段线更全、弯管仍无排线。
-   注意：原生边再多也不能只画原生边，那样零件分界会丢（MG103 白色车架融成一片）。 */
+/* 描边几何（三处统一，2026-12-28 系统修）：
+   根源查清：IO 的 model2.ldr 内联零件自带 type-2 边（bike 4121段、MG72 9910段），
+   解析器一直有读；但旧代码在 buildMpDataFromIo 里按 >=7LDU 过滤，
+   bike 只剩965段、MG72只剩1380段，零件分界线大半被过滤掉，
+   再靠锐边角度阈值补线，阈值怎么调都是排线与没分界二选一。
+   Studio 2.0 原理就是画零件自带 type-2 边。改法：原生边全保留（去重），
+   不再算锐边、不再调阈值。软管同样画原生边（Studio 同款）；
+   无原生边的自定义网格件不画表面线，靠材质明暗区分。 */
 function brickEdgeGeometry(THREE,geo,part){
-  if(brickIsHosePart(part))return null;
   var native=(part&&part.edge)||[];
-  function fromArray(arr){
-    if(!arr||!arr.length)return null;
-    var g=new THREE.BufferGeometry();
-    g.addAttribute('position',new THREE.BufferAttribute(new Float32Array(arr),3));
-    return g;
+  if(!native.length)return null;
+  var seen=new Set(),out=[];
+  for(var i=0;i+5<native.length;i+=6){
+    var a=Math.round(native[i]*50)+','+Math.round(native[i+1]*50)+','+Math.round(native[i+2]*50);
+    var b=Math.round(native[i+3]*50)+','+Math.round(native[i+4]*50)+','+Math.round(native[i+5]*50);
+    if(a===b)continue;
+    var k=a<b?a+'|'+b:b+'|'+a;
+    if(seen.has(k))continue;
+    seen.add(k);
+    out.push(native[i],native[i+1],native[i+2],native[i+3],native[i+4],native[i+5]);
   }
-  try{
-    var pos=geo.attributes.position.array, idx=geo.index?geo.index.array:null;
-    if(!idx)return fromArray(native);
-    var map=new Map(), vp=[], vid=new Uint32Array(pos.length/3);
-    for(var i=0;i<pos.length;i+=3){
-      var k=Math.round(pos[i]*50)+','+Math.round(pos[i+1]*50)+','+Math.round(pos[i+2]*50);
-      var id=map.get(k);
-      if(id===undefined){id=vp.length/3;map.set(k,id);vp.push(pos[i],pos[i+1],pos[i+2]);}
-      vid[i/3]=id;
-    }
-    var COS=Math.cos(40*Math.PI/180), em=new Map();
-    for(var t=0;t<idx.length;t+=3){
-      var a=vid[idx[t]],b=vid[idx[t+1]],c=vid[idx[t+2]];
-      if(a===b||b===c||a===c)continue;
-      var A=a*3,B=b*3,C=c*3;
-      var ux=vp[B]-vp[A],uy=vp[B+1]-vp[A+1],uz=vp[B+2]-vp[A+2];
-      var vx=vp[C]-vp[A],vy=vp[C+1]-vp[A+1],vz=vp[C+2]-vp[A+2];
-      var nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx;
-      var l=Math.hypot(nx,ny,nz); if(!l)continue; nx/=l;ny/=l;nz/=l;
-      var pairs=[[a,b],[b,c],[c,a]];
-      for(var pi=0;pi<3;pi++){
-        var p=pairs[pi][0],q=pairs[pi][1];
-        var ek=p<q?p+'_'+q:q+'_'+p;
-        var e=em.get(ek); if(!e){e={p:p,q:q,n:[]};em.set(ek,e);}
-        if(e.n.length<6)e.n.push(nx,ny,nz);
-      }
-    }
-    var out=Array.prototype.slice.call(native);
-    var seen=new Set();
-    function segKey(x1,y1,z1,x2,y2,z2){
-      var a=Math.round(x1*50)+','+Math.round(y1*50)+','+Math.round(z1*50);
-      var b=Math.round(x2*50)+','+Math.round(y2*50)+','+Math.round(z2*50);
-      return a<b?a+'|'+b:b+'|'+a;
-    }
-    for(var ni=0;ni+5<native.length;ni+=6)seen.add(segKey(native[ni],native[ni+1],native[ni+2],native[ni+3],native[ni+4],native[ni+5]));
-    em.forEach(function(e){
-      if(e.n.length<6)return; /* 只被一个面用的边界边不画：曲面分段线就是这类 */
-      var d=Math.abs(e.n[0]*e.n[3]+e.n[1]*e.n[4]+e.n[2]*e.n[5]);
-      if(d>=COS)return; /* 两面夹角<=40°是曲面过渡，不画 */
-      var P=e.p*3,Q=e.q*3;
-      var len=Math.hypot(vp[Q]-vp[P],vp[Q+1]-vp[P+1],vp[Q+2]-vp[P+2]);
-      if(len<4)return;
-      if(len>12&&d>Math.cos(65*Math.PI/180))return; /* 长条曲面分段线(弯管纵线)不画,直角长边保留 */
-      var sk=segKey(vp[P],vp[P+1],vp[P+2],vp[Q],vp[Q+1],vp[Q+2]);
-      if(seen.has(sk))return; /* 与原生边重合，不重复画 */
-      seen.add(sk);
-      out.push(vp[P],vp[P+1],vp[P+2],vp[Q],vp[Q+1],vp[Q+2]);
-    });
-    return fromArray(out);
-  }catch(err){return fromArray(native);}
+  if(!out.length)return null;
+  var g=new THREE.BufferGeometry();
+  g.addAttribute('position',new THREE.BufferAttribute(new Float32Array(out),3));
+  return g;
 }
 /* 零件材质（三处统一）：银/金/金属/黑/软管/普通塑料的参数只在这里定 */
 function brickMaterial(THREE,c,code,hose,env,vcol){
@@ -1006,7 +964,7 @@ function buildMpDataFromIo(entries, opts) {
       const ea = c.edge || [];
       for (let ei = 0; ei + 5 < ea.length; ei += 6) {
         const dx = ea[ei+3]-ea[ei], dy = ea[ei+4]-ea[ei+1], dz = ea[ei+5]-ea[ei+2];
-        if (dx*dx + dy*dy + dz*dz >= 49) e7.push(Math.round(ea[ei]*100)/100,Math.round(ea[ei+1]*100)/100,Math.round(ea[ei+2]*100)/100,Math.round(ea[ei+3]*100)/100,Math.round(ea[ei+4]*100)/100,Math.round(ea[ei+5]*100)/100);
+        if (dx*dx + dy*dy + dz*dz > 0.0001) e7.push(Math.round(ea[ei]*100)/100,Math.round(ea[ei+1]*100)/100,Math.round(ea[ei+2]*100)/100,Math.round(ea[ei+3]*100)/100,Math.round(ea[ei+4]*100)/100,Math.round(ea[ei+5]*100)/100);
       }
       const partOut = { pn: key, pos: c.pos, nrm: c.nrm, idx: c.idx, edge: e7 };
       if (c.print) partOut.print = c.print;
