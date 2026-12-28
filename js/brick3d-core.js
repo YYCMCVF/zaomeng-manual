@@ -5,7 +5,7 @@
    - 摆拍页是本地单文件，sync.py 把本文件整段注入标记之间（离线可用）
    内容：渲染材质/描边/软管判定/平滑法线/影棚环境 + IO 解析/移印贴纸烘焙
    ============================================================ */
-var BRICK3D_CORE_VERSION='20261228.1';
+var BRICK3D_CORE_VERSION='20261228.2';
 function brickIsSilverColor(c,code){
   var name=String((c&&c.name)||'');
   if(/gold|copper|bronze/i.test(name))return false;
@@ -40,19 +40,19 @@ function brickEdgeMaterial(THREE,hex){
    病根：旧补边用 EdgesGeometry(geo,15)，零件几何是未焊接的三角汤，
    曲面每条分段边都是"边界边"被无条件画出，弯管/圆环表面密密麻麻像线稿，
    调角度阈值也去不掉（边界边不受阈值控制）。
-   改法：先按位置焊接顶点，只保留被两个面共享、且两面夹角>35°的真实锐边，
-   再合并原生 type-2 边（已按>=7LDU过滤）；软管不描边。 */
+   改法：先按位置焊接顶点，只保留被两个面共享、且两面夹角>25°的真实锐边，
+   再合并原生 type-2 边（已按>=7LDU过滤，重合的去重）；软管不描边。
+   阈值实测（bike 249件）：35°合并原生边20184段、25°22318段，25°车架分段线更全、弯管仍无排线。
+   注意：原生边再多也不能只画原生边，那样零件分界会丢（MG103 白色车架融成一片）。 */
 function brickEdgeGeometry(THREE,geo,part){
   if(brickIsHosePart(part))return null;
   var native=(part&&part.edge)||[];
-  var nativeSeg=native.length/6;
   function fromArray(arr){
     if(!arr||!arr.length)return null;
     var g=new THREE.BufferGeometry();
     g.addAttribute('position',new THREE.BufferAttribute(new Float32Array(arr),3));
     return g;
   }
-  if(nativeSeg>=100)return fromArray(native);
   try{
     var pos=geo.attributes.position.array, idx=geo.index?geo.index.array:null;
     if(!idx)return fromArray(native);
@@ -63,7 +63,7 @@ function brickEdgeGeometry(THREE,geo,part){
       if(id===undefined){id=vp.length/3;map.set(k,id);vp.push(pos[i],pos[i+1],pos[i+2]);}
       vid[i/3]=id;
     }
-    var COS=Math.cos(35*Math.PI/180), em=new Map();
+    var COS=Math.cos(25*Math.PI/180), em=new Map();
     for(var t=0;t<idx.length;t+=3){
       var a=vid[idx[t]],b=vid[idx[t+1]],c=vid[idx[t+2]];
       if(a===b||b===c||a===c)continue;
@@ -81,13 +81,23 @@ function brickEdgeGeometry(THREE,geo,part){
       }
     }
     var out=Array.prototype.slice.call(native);
+    var seen=new Set();
+    function segKey(x1,y1,z1,x2,y2,z2){
+      var a=Math.round(x1*50)+','+Math.round(y1*50)+','+Math.round(z1*50);
+      var b=Math.round(x2*50)+','+Math.round(y2*50)+','+Math.round(z2*50);
+      return a<b?a+'|'+b:b+'|'+a;
+    }
+    for(var ni=0;ni+5<native.length;ni+=6)seen.add(segKey(native[ni],native[ni+1],native[ni+2],native[ni+3],native[ni+4],native[ni+5]));
     em.forEach(function(e){
       if(e.n.length<6)return; /* 只被一个面用的边界边不画：曲面分段线就是这类 */
       var d=Math.abs(e.n[0]*e.n[3]+e.n[1]*e.n[4]+e.n[2]*e.n[5]);
-      if(d>=COS)return; /* 两面夹角<=35°是曲面过渡，不画 */
+      if(d>=COS)return; /* 两面夹角<=25°是曲面过渡，不画 */
       var P=e.p*3,Q=e.q*3;
       var len=Math.hypot(vp[Q]-vp[P],vp[Q+1]-vp[P+1],vp[Q+2]-vp[P+2]);
       if(len<2)return;
+      var sk=segKey(vp[P],vp[P+1],vp[P+2],vp[Q],vp[Q+1],vp[Q+2]);
+      if(seen.has(sk))return; /* 与原生边重合，不重复画 */
+      seen.add(sk);
       out.push(vp[P],vp[P+1],vp[P+2],vp[Q],vp[Q+1],vp[Q+2]);
     });
     return fromArray(out);
