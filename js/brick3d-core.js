@@ -5,7 +5,7 @@
    - 摆拍页是本地单文件，sync.py 把本文件整段注入标记之间（离线可用）
    内容：渲染材质/描边/软管判定/平滑法线/影棚环境 + IO 解析/移印贴纸烘焙
    ============================================================ */
-var BRICK3D_CORE_VERSION='20261228.2';
+var BRICK3D_CORE_VERSION='20261228.3';
 function brickIsSilverColor(c,code){
   var name=String((c&&c.name)||'');
   if(/gold|copper|bronze/i.test(name))return false;
@@ -40,7 +40,7 @@ function brickEdgeMaterial(THREE,hex){
    病根：旧补边用 EdgesGeometry(geo,15)，零件几何是未焊接的三角汤，
    曲面每条分段边都是"边界边"被无条件画出，弯管/圆环表面密密麻麻像线稿，
    调角度阈值也去不掉（边界边不受阈值控制）。
-   改法：先按位置焊接顶点，只保留被两个面共享、且两面夹角>25°的真实锐边，
+   改法：先按位置焊接顶点，只保留被两个面共享、且两面夹角>40°的真实锐边，
    再合并原生 type-2 边（已按>=7LDU过滤，重合的去重）；软管不描边。
    阈值实测（bike 249件）：35°合并原生边20184段、25°22318段，25°车架分段线更全、弯管仍无排线。
    注意：原生边再多也不能只画原生边，那样零件分界会丢（MG103 白色车架融成一片）。 */
@@ -63,7 +63,7 @@ function brickEdgeGeometry(THREE,geo,part){
       if(id===undefined){id=vp.length/3;map.set(k,id);vp.push(pos[i],pos[i+1],pos[i+2]);}
       vid[i/3]=id;
     }
-    var COS=Math.cos(25*Math.PI/180), em=new Map();
+    var COS=Math.cos(40*Math.PI/180), em=new Map();
     for(var t=0;t<idx.length;t+=3){
       var a=vid[idx[t]],b=vid[idx[t+1]],c=vid[idx[t+2]];
       if(a===b||b===c||a===c)continue;
@@ -91,10 +91,11 @@ function brickEdgeGeometry(THREE,geo,part){
     em.forEach(function(e){
       if(e.n.length<6)return; /* 只被一个面用的边界边不画：曲面分段线就是这类 */
       var d=Math.abs(e.n[0]*e.n[3]+e.n[1]*e.n[4]+e.n[2]*e.n[5]);
-      if(d>=COS)return; /* 两面夹角<=25°是曲面过渡，不画 */
+      if(d>=COS)return; /* 两面夹角<=40°是曲面过渡，不画 */
       var P=e.p*3,Q=e.q*3;
       var len=Math.hypot(vp[Q]-vp[P],vp[Q+1]-vp[P+1],vp[Q+2]-vp[P+2]);
-      if(len<2)return;
+      if(len<4)return;
+      if(len>12&&d>Math.cos(65*Math.PI/180))return; /* 长条曲面分段线(弯管纵线)不画,直角长边保留 */
       var sk=segKey(vp[P],vp[P+1],vp[P+2],vp[Q],vp[Q+1],vp[Q+2]);
       if(seen.has(sk))return; /* 与原生边重合，不重复画 */
       seen.add(sk);
