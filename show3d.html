@@ -147,7 +147,7 @@ body.embed .hint{display:none}
 <div id="loading"><img id="loadCover" alt=""><div id="loadPct">0%</div><div id="loadBarWrap"><div id="loadBar"></div></div><div id="loadText">正在加载3D模型…</div><div id="loadSub"></div></div>
 <script src="/vendor/three.min.js"></script>
 <script src="/vendor/pako.min.js"></script>
-<script src="js/brick3d-core.js?v=20261226.1"></script>
+<script src="js/brick3d-core.js?v=20261228.1"></script>
 <script>
 (function(){
 'use strict';
@@ -730,26 +730,7 @@ function init(scene,product){
     mesh.matrix.set(m[0],m[1],m[2],m[3],m[4],m[5],m[6],m[7],m[8],m[9],m[10],m[11],0,0,0,1);
     group.add(mesh);
     var edge=null;
-    var partEdge=(scene.parts[inst.p]||{}).edge;
-    if(hose)edgeCache[inst.p]=null; // 软管不描边：波纹棱边画出来只会乱，靠平滑光影读形
-    else if(!edgeCache[inst.p]){
-      var nativeSeg=partEdge?partEdge.length/6:0;
-      if(nativeSeg>=100){
-        var eg=new THREE.BufferGeometry();
-        eg.addAttribute('position',new THREE.BufferAttribute(new Float32Array(partEdge),3));edgeCache[inst.p]=eg;
-      }else if(THREE.EdgesGeometry){
-        // 无描边/描边太少（边缘过滤剩太少）：几何棱边补充，与原生描边合并
-        try{
-          var supplement=new THREE.EdgesGeometry(geo,15);
-          var sp=supplement.attributes.position.array;
-          var merged=new Float32Array((partEdge?partEdge.length:0)+sp.length);
-          if(partEdge)merged.set(partEdge,0);
-          merged.set(sp,partEdge?partEdge.length:0);
-          var mg=new THREE.BufferGeometry();
-          mg.addAttribute('position',new THREE.BufferAttribute(merged,3));edgeCache[inst.p]=mg;
-        }catch(e){edgeCache[inst.p]=null;}
-      }
-    }
+    if(!(inst.p in edgeCache))edgeCache[inst.p]=brickEdgeGeometry(THREE,geo,scene.parts[inst.p]);
     if(edgeCache[inst.p]){
       edge=new THREE.LineSegments(edgeCache[inst.p],edgeMatFor(c.hex));
       edge.matrixAutoUpdate=false;edge.matrix.copy(mesh.matrix);group.add(edge);
