@@ -5,7 +5,7 @@
    - 摆拍页是本地单文件，sync.py 把本文件整段注入标记之间（离线可用）
    内容：渲染材质/描边/软管判定/平滑法线/影棚环境 + IO 解析/移印贴纸烘焙
    ============================================================ */
-var BRICK3D_CORE_VERSION='20261226.1';
+var BRICK3D_CORE_VERSION='20261228.1';
 function brickIsSilverColor(c,code){
   var name=String((c&&c.name)||'');
   if(/gold|copper|bronze/i.test(name))return false;
@@ -35,6 +35,63 @@ function brickHexBright(hex){
 function brickEdgeMaterial(THREE,hex){
   var dark=brickHexBright(hex)<0.25;
   return new THREE.LineBasicMaterial({color:dark?0xc8ccd2:0x1a1a1a,transparent:true,opacity:dark?0.32:0.45});
+}
+/* 描边几何（三处统一，2026-12-28 修弯管排线）：
+   病根：旧补边用 EdgesGeometry(geo,15)，零件几何是未焊接的三角汤，
+   曲面每条分段边都是"边界边"被无条件画出，弯管/圆环表面密密麻麻像线稿，
+   调角度阈值也去不掉（边界边不受阈值控制）。
+   改法：先按位置焊接顶点，只保留被两个面共享、且两面夹角>35°的真实锐边，
+   再合并原生 type-2 边（已按>=7LDU过滤）；软管不描边。 */
+function brickEdgeGeometry(THREE,geo,part){
+  if(brickIsHosePart(part))return null;
+  var native=(part&&part.edge)||[];
+  var nativeSeg=native.length/6;
+  function fromArray(arr){
+    if(!arr||!arr.length)return null;
+    var g=new THREE.BufferGeometry();
+    g.addAttribute('position',new THREE.BufferAttribute(new Float32Array(arr),3));
+    return g;
+  }
+  if(nativeSeg>=100)return fromArray(native);
+  try{
+    var pos=geo.attributes.position.array, idx=geo.index?geo.index.array:null;
+    if(!idx)return fromArray(native);
+    var map=new Map(), vp=[], vid=new Uint32Array(pos.length/3);
+    for(var i=0;i<pos.length;i+=3){
+      var k=Math.round(pos[i]*50)+','+Math.round(pos[i+1]*50)+','+Math.round(pos[i+2]*50);
+      var id=map.get(k);
+      if(id===undefined){id=vp.length/3;map.set(k,id);vp.push(pos[i],pos[i+1],pos[i+2]);}
+      vid[i/3]=id;
+    }
+    var COS=Math.cos(35*Math.PI/180), em=new Map();
+    for(var t=0;t<idx.length;t+=3){
+      var a=vid[idx[t]],b=vid[idx[t+1]],c=vid[idx[t+2]];
+      if(a===b||b===c||a===c)continue;
+      var A=a*3,B=b*3,C=c*3;
+      var ux=vp[B]-vp[A],uy=vp[B+1]-vp[A+1],uz=vp[B+2]-vp[A+2];
+      var vx=vp[C]-vp[A],vy=vp[C+1]-vp[A+1],vz=vp[C+2]-vp[A+2];
+      var nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx;
+      var l=Math.hypot(nx,ny,nz); if(!l)continue; nx/=l;ny/=l;nz/=l;
+      var pairs=[[a,b],[b,c],[c,a]];
+      for(var pi=0;pi<3;pi++){
+        var p=pairs[pi][0],q=pairs[pi][1];
+        var ek=p<q?p+'_'+q:q+'_'+p;
+        var e=em.get(ek); if(!e){e={p:p,q:q,n:[]};em.set(ek,e);}
+        if(e.n.length<6)e.n.push(nx,ny,nz);
+      }
+    }
+    var out=Array.prototype.slice.call(native);
+    em.forEach(function(e){
+      if(e.n.length<6)return; /* 只被一个面用的边界边不画：曲面分段线就是这类 */
+      var d=Math.abs(e.n[0]*e.n[3]+e.n[1]*e.n[4]+e.n[2]*e.n[5]);
+      if(d>=COS)return; /* 两面夹角<=35°是曲面过渡，不画 */
+      var P=e.p*3,Q=e.q*3;
+      var len=Math.hypot(vp[Q]-vp[P],vp[Q+1]-vp[P+1],vp[Q+2]-vp[P+2]);
+      if(len<2)return;
+      out.push(vp[P],vp[P+1],vp[P+2],vp[Q],vp[Q+1],vp[Q+2]);
+    });
+    return fromArray(out);
+  }catch(err){return fromArray(native);}
 }
 /* 零件材质（三处统一）：银/金/金属/黑/软管/普通塑料的参数只在这里定 */
 function brickMaterial(THREE,c,code,hose,env,vcol){
