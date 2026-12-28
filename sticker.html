@@ -221,7 +221,7 @@ body[data-stage-bg=dark] .peStage{background:#3a3d42}
  <button class="btn only-project" id="projPack">打包下载三件套 zip</button>
  <button class="btn primary only-project" id="projSaveIo">保存为 IO</button>
 </footer>
-<script src="js/brick3d-core.js?v=20261226.1"></script>
+<script src="js/brick3d-core.js?v=20261228.1"></script>
 <script>
 const BASES=[
  // [part,名称,分类,宽格,深格,高LDU,贴图类型,顶面凸点,贴图倾角X,贴图Y,贴图Z]
@@ -908,7 +908,7 @@ function ensureProjLibs(){
   if(!window.THREE)await loadScript('/vendor/three.min.js');
   if(!window.pako)await loadScript('/vendor/pako.min.js');
   if(!window.IO_PRIMS_B64)await loadScript('sticker-io-data.js?v=1');
-  if(typeof buildMpDataFromIo==='undefined')await loadScript('js/brick3d-core.js?v=20261226.1');
+  if(typeof buildMpDataFromIo==='undefined')await loadScript('js/brick3d-core.js?v=20261228.1');
  })();
  return projLibs;
 }
@@ -1029,13 +1029,7 @@ function projBuild(data){
   geo.addAttribute('normal',new THREE.BufferAttribute(projIsHose(p)&&p.nrm?new Float32Array(p.nrm):smoothNormalsP(p.pos,p.idx||[],40),3));
   geo.setIndex(new THREE.BufferAttribute(new Uint32Array(p.idx||[]),1));
   geoCache[pi]=geo;
-  if(projIsHose(p))edgeCache[pi]=null;
-  else{const nativeSeg=p.edge?p.edge.length/6:0;
-   if(nativeSeg>=100){const eg=new THREE.BufferGeometry();eg.addAttribute('position',new THREE.BufferAttribute(new Float32Array(p.edge),3));edgeCache[pi]=eg}
-   else{try{const sp=new THREE.EdgesGeometry(geo,15).attributes.position.array;
-    const merged=new Float32Array((p.edge?p.edge.length:0)+sp.length);
-    if(p.edge)merged.set(p.edge,0);merged.set(sp,p.edge?p.edge.length:0);
-    const mg=new THREE.BufferGeometry();mg.addAttribute('position',new THREE.BufferAttribute(merged,3));edgeCache[pi]=mg}catch(e){edgeCache[pi]=null}}}
+  edgeCache[pi]=brickEdgeGeometry(THREE,geo,p);
  });
  let mn=[1e9,1e9,1e9],mx=[-1e9,-1e9,-1e9];
  data.instances.forEach(inst=>{
