@@ -5,7 +5,7 @@
    - 摆拍页是本地单文件，sync.py 把本文件整段注入标记之间（离线可用）
    内容：渲染材质/描边/软管判定/平滑法线/影棚环境 + IO 解析/移印贴纸烘焙
    ============================================================ */
-var BRICK3D_CORE_VERSION='20261230.1';
+var BRICK3D_CORE_VERSION='20261230.2';
 function brickIsSilverColor(c,code){
   var name=String((c&&c.name)||'');
   if(/gold|copper|bronze/i.test(name))return false;
@@ -68,9 +68,9 @@ function brickMaterial(THREE,c,code,hose,env,vcol){
   var silver=metal&&brickIsSilverColor(c,code);
   var gold=metal&&brickIsGoldColor(c,code);
   var black=!metal&&/^black$/i.test(String(c.name||''));
-  return new THREE.MeshStandardMaterial({color:vcol?'#ffffff':silver?'#878E96':gold?'#C9971F':black?'#101012':c.hex,vertexColors:!!vcol,
-    roughness:silver?0.12:gold?0.14:metal?0.16:black?0.18:hose?0.68:0.28,metalness:silver?1.0:metal?0.92:0,
-    envMap:(metal||black||hose)?(env||null):null,envMapIntensity:silver?1.25:gold?1.6:metal?1.45:black?0.6:hose?0.28:0,
+  return new THREE.MeshStandardMaterial({color:vcol?'#ffffff':silver?'#A9B2B8':gold?'#C9971F':black?'#101012':c.hex,vertexColors:!!vcol,
+    roughness:silver?0.14:gold?0.14:metal?0.16:black?0.18:hose?0.68:0.28,metalness:silver?1.0:metal?0.92:0,
+    envMap:(metal||black||hose)?(env||null):null,envMapIntensity:silver?1.35:gold?1.6:metal?1.45:black?0.6:hose?0.28:0,
     transparent:c.alpha<255,opacity:c.alpha<255?Math.max(0.25,c.alpha/255):1,
     side:hose?THREE.DoubleSide:THREE.FrontSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1});
 }
