@@ -112,7 +112,7 @@ body.sticker-locked>*:not(#stickerLoginGate){visibility:hidden!important}
 </style>
 <script>
 (function(){
- var HASH="cc5fe494d686cdf217981646410b03505e33d625e6fa89da744bf0d1cf47184e", KEY="stickerLoginOk";
+ var HASH="24122b643b8e3d8b9bb445b4e151f5e66e17800eb2f002a860e337a187ac85ea", KEY="stickerLoginOk";
  function ok(){try{return localStorage.getItem(KEY)===HASH}catch(e){return false}}
  if(ok())return;
  document.documentElement.classList.add("sticker-locking");
