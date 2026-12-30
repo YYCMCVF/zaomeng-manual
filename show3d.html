@@ -618,12 +618,19 @@ function setupBugatti(){
        it.pn.indexOf('71951')===0||it.pn.indexOf('71917')===0)it.link=null;
   });
   linkedItems=meshes.filter(function(it){return it.link;});
+  // 透视内部（2026-12-30 用户指内部零件看不到）：内部件都在、没缺件，
+  // 是缸盖+黑色侧板71709/24119+框架销墙2780+透明罩30536把活塞连杆挡住。
+  // 联动开时这些遮挡件半透明且不写深度、描边隐藏，活塞/连杆高亮；关联动恢复原样。
   meshes.forEach(function(it){
-    if(it.pn==='2850b.dat'||it.pn==='2851.dat'){
+    var x=it.base[0],y=it.base[1],z=it.base[2];
+    var occluder=(it.pn==='2850b.dat'||it.pn==='71709.dat'||it.pn==='24119.dat'||it.pn==='30536.dat'||it.pn==='80271.dat'||it.pn==='80272.dat'||
+      (it.pn==='2780.dat'&&x>580&&x<830&&y>160&&y<360&&z>160&&z<440));
+    if(occluder||it.pn==='2851.dat'||it.pn==='2736.dat'){
       it.origMat=it.mesh.material;
       var m=it.mesh.material.clone();
-      if(it.pn==='2850b.dat'){m.transparent=true;m.opacity=0.16;m.depthWrite=false;}
-      else{m.emissive=new THREE.Color(0x663311);}
+      if(occluder){m.transparent=true;m.opacity=(it.pn==='30536.dat'?0.18:0.08);m.depthWrite=false;it.fadeEdge=true;it.mesh.renderOrder=5;}
+      else if(it.pn==='2851.dat'){m.emissive=new THREE.Color(0x884411);}
+      else{m.emissive=new THREE.Color(0x553300);}
       it.linkMat=m;
     }
   });
@@ -711,8 +718,10 @@ function applyCar(){
 
 var linkedItems=[];
 function setLinkageVisual(on){
+  window.__dbg={meshes:meshes,pivot:pivot,get camera(){return camera;}};
   meshes.forEach(function(it){
     if(it.linkMat)it.mesh.material=on?it.linkMat:it.origMat;
+    if(it.fadeEdge&&it.edge)it.edge.visible=!on;
   });
 }
 var chainLoop=null;
