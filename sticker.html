@@ -221,7 +221,7 @@ body[data-stage-bg=dark] .peStage{background:#3a3d42}
  <button class="btn only-project" id="projPack">打包下载三件套 zip</button>
  <button class="btn primary only-project" id="projSaveIo">保存为 IO</button>
 </footer>
-<script src="js/brick3d-core.js?v=20261230.6"></script>
+<script src="js/brick3d-core.js?v=20261230.7"></script>
 <script>
 const BASES=[
  // [part,名称,分类,宽格,深格,高LDU,贴图类型,顶面凸点,贴图倾角X,贴图Y,贴图Z]
@@ -908,7 +908,7 @@ function ensureProjLibs(){
   if(!window.THREE)await loadScript('/vendor/three.min.js');
   if(!window.pako)await loadScript('/vendor/pako.min.js');
   if(!window.IO_PRIMS_B64)await loadScript('sticker-io-data.js?v=1');
-  if(typeof buildMpDataFromIo==='undefined')await loadScript('js/brick3d-core.js?v=20261230.6');
+  if(typeof buildMpDataFromIo==='undefined')await loadScript('js/brick3d-core.js?v=20261230.7');
  })();
  return projLibs;
 }
