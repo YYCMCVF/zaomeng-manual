@@ -5,7 +5,7 @@
    - 摆拍页是本地单文件，sync.py 把本文件整段注入标记之间（离线可用）
    内容：渲染材质/描边/软管判定/平滑法线/影棚环境 + IO 解析/移印贴纸烘焙
    ============================================================ */
-var BRICK3D_CORE_VERSION='20261230.5';
+var BRICK3D_CORE_VERSION='20261230.6';
 function brickIsSilverColor(c,code){
   var name=String((c&&c.name)||'');
   if(/gold|copper|bronze/i.test(name))return false;
@@ -22,7 +22,7 @@ function brickIsMetalColor(c,code){
 }
 function brickIsHosePart(part){
   var pn=String((part&&part.pn)||'');
-  if(/hose|tube|ribbed|flex|71949|71944|72853|71951|57719|32278|78c10|57519|57539|rb-57519-3713/i.test(pn))return true;
+  if(/hose|tube|ribbed|flex|71949|71944|72853|71951|71917|57719|32278|78c10|57519|57539|rb-57519-3713/i.test(pn))return true;
   // 无原生描边且面数极多的弯曲件（软管类）同样处理，避免自动补描边画乱、软管破损感
   return !(part&&part.edge&&part.edge.length)&&!!(part&&part.idx&&part.idx.length/3>15000);
 }
@@ -45,6 +45,7 @@ function brickEdgeMaterial(THREE,hex){
    不再算锐边、不再调阈值。软管同样画原生边（Studio 同款）；
    无原生边的自定义网格件不画表面线，靠材质明暗区分。 */
 function brickEdgeGeometry(THREE,geo,part){
+  if(brickIsHosePart(part))return null; // 软管不描边：波纹原生边一圈圈画出来就是断节感（2026-12-30 用户放大判定）
   var native=(part&&part.edge)||[];
   if(!native.length)return null;
   var seen=new Set(),out=[];
