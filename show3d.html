@@ -447,8 +447,7 @@ function setupLinkage(){
       it.origMat=it.mesh.material;
       var m=it.mesh.material.clone();
       if(it.pn==='2850b.dat'){m.transparent=true;m.opacity=0.16;m.depthWrite=false;}
-      else if(it.pn==='2851.dat'){m.emissive=new THREE.Color(0x663311);}
-      else{m.emissive=new THREE.Color(0x442200);}
+      // 活塞/连杆原色，不加暖色高亮（2026-12-30 用户判定红色被改成橙色）
       it.linkMat=m;
     }
   });
@@ -527,8 +526,8 @@ function setupBugatti(){
     // 竖排齿轮的轴 3749 随各自齿轮转
     if(it.pn==='3749.dat'&&Math.abs(x-701.1)<2&&z>430){
       it.link={type:'shaft',center:[701.1,y],ratio:(Math.round(y)===273?-1:1)};return;}
-    // 中心轴后段：长轴44294/连接26287/齿轮87408 随中心轴同向
-    if((it.pn==='44294.dat'||it.pn==='26287.dat'||it.pn==='87408.dat')&&Math.hypot(x-701.1,y-233.1)<2){
+    // 中心轴后段：长轴44294/连接26287 随中心轴同向（87408 用户2026-12-30判定不能联动，固定）
+    if((it.pn==='44294.dat'||it.pn==='26287.dat')&&Math.hypot(x-701.1,y-233.1)<2){
       it.link={type:'shaft',center:[701.1,233.1],ratio:1};return;}
     // 后部大圆盘 32072 轴线竖直(Y)，上下两盘由四根竖杆连成笼，同向同速
     if(it.pn==='32072.dat'&&Math.abs(x-701.1)<2){
@@ -611,23 +610,15 @@ function setupBugatti(){
     });
   }
   // 硬规则（2026-12-30 用户定）：所有蓝色零件、管路/弯管/接口/壳体一律固定，零例外。
-  var fixedPipe={'57520.dat':1,'65473.dat':1,'25214.dat':1,'18654.dat':1,'15535.dat':1,'4588.dat':1,'59900.dat':1,
+  var fixedPipe={'87408.dat':1,'57520.dat':1,'65473.dat':1,'25214.dat':1,'18654.dat':1,'15535.dat':1,'4588.dat':1,'59900.dat':1,
     '73111.dat':1,'46667.dat':1,'80271.dat':1,'80272.dat':1};
   meshes.forEach(function(it){
     if(String(it.col)==='1'||String(it.col)==='41'||fixedPipe[it.pn]||
        it.pn.indexOf('71951')===0||it.pn.indexOf('71917')===0)it.link=null;
   });
   linkedItems=meshes.filter(function(it){return it.link;});
-  // 不透视遮挡件（2026-12-30 用户判定半透明把零件透没了）：所有零件实心正常显示，
-  // 只给活塞/连杆加暖色高亮，内部靠角度看。关联动恢复原样。
-  meshes.forEach(function(it){
-    if(it.pn==='2851.dat'||it.pn==='2736.dat'){
-      it.origMat=it.mesh.material;
-      var m=it.mesh.material.clone();
-      m.emissive=new THREE.Color(it.pn==='2851.dat'?0x884411:0x553300);
-      it.linkMat=m;
-    }
-  });
+  // 不透视遮挡件、不加高亮（2026-12-30 用户判定）：所有零件实心原色显示，
+  // 活塞2851红色不许暖色高亮改成橙色。
   return linkedItems.length>50;
 }
 
