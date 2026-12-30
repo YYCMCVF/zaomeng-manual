@@ -79,6 +79,10 @@ body.theme-game{background:radial-gradient(circle at 50% 20%,#123a5c 0%,#0a1e3a 
 .title h1{font-size:20px;letter-spacing:.02em;text-shadow:0 2px 14px rgba(0,0,0,.45)}
 .title p{font-size:12px;opacity:.75;margin-top:3px}
 .badge{background:rgba(255,117,73,.92);color:#fff;font-size:11px;font-weight:700;padding:5px 10px;border-radius:999px;white-space:nowrap}
+.topright{display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+.specs{background:rgba(255,255,255,.88);border:1px solid rgba(0,0,0,.1);border-radius:12px;padding:8px 12px;font-size:13px;line-height:1.7;color:#222;text-align:right;backdrop-filter:blur(10px);white-space:nowrap}
+.specs b{color:#ff7549}
+body:not(.theme-studio) .specs{background:rgba(16,19,27,.78);color:#f5f7fb;border-color:rgba(255,255,255,.16)}
 .products{position:fixed;top:74px;left:0;right:0;display:flex;gap:8px;padding:0 16px;overflow-x:auto;z-index:5;scrollbar-width:none}
 .products::-webkit-scrollbar{display:none}
 .products a{flex:0 0 auto;text-decoration:none;font-size:13px;padding:8px 14px;border-radius:999px;background:rgba(20,23,31,.72);color:#e8ecf5;border:1px solid rgba(255,255,255,.16);backdrop-filter:blur(10px)}
@@ -125,7 +129,7 @@ body.embed .hint{display:none}
 <div id="stage"><canvas id="c3d"></canvas></div>
 <div class="top">
   <div class="title"><h1 id="pname">3D交互展示</h1><p id="pinfo">加载中…</p></div>
-  <div class="badge">原型 · 效果预览</div>
+  <div class="topright"><div class="badge">原型 · 效果预览</div><div class="specs" id="specs"></div></div>
 </div>
 <nav class="products" id="products"></nav>
 <div class="panel">
@@ -957,7 +961,12 @@ function init(scene,product){
   window.addEventListener('resize',resize);
   var name=product?product.name:('产品 '+no);
   $('pname').textContent=name;
-  $('pinfo').textContent=(product?product.partCount:meshes.length)+' 个零件 · 拖动旋转 · 拉滑杆看爆炸视图';
+  (function(){var pc=product?product.partCount:meshes.length;var d=product&&product.dimensions;var cm=null;
+    if(d&&d.widthMm)cm=[d.widthMm/10,d.depthMm/10,d.heightMm/10];
+    else if(bounds)cm=[bounds.size[0]*0.04,bounds.size[2]*0.04,bounds.size[1]*0.04];
+    var w=product&&product.weightG;var wt=w?(w>=1000?(w/1000).toFixed(2)+' kg':Math.round(w)+' g'):('约 '+Math.round(pc*1.1)+' g');
+    $('specs').innerHTML='颗粒数 <b>'+pc+'</b> 颗<br>长×宽×高 <b>'+(cm?cm.map(function(v){return v.toFixed(1)}).join(' × ')+' cm':'—')+'</b><br>重量 <b>'+wt+'</b>';})();
+  $('pinfo').textContent='拖动旋转 · 拉滑杆看爆炸视图';
   document.title=name+' · 3D交互展示';
   $('loading').classList.add('hide');
   // 开场动画：自动旋转 + 爆炸一下再合上，立刻看出效果
@@ -1000,7 +1009,7 @@ function init(scene,product){
     linkageOn=true;setLinkageVisual(true);updateLinkage(0);
     autoRotate=false;$('autoBtn').classList.remove('on');
     var pb=$('pistonBtn');pb.style.display='';pb.classList.add('on');
-    $('pinfo').textContent=(product?product.partCount:meshes.length)+' 个零件 · 活塞联动中· 拖动旋转';
+    $('pinfo').textContent='活塞联动中 · 拖动旋转';
     pb.addEventListener('click',function(){
       linkageOn=!linkageOn;setLinkageVisual(linkageOn);
       if(!linkageOn)updateLinkage(crankAngle);
@@ -1012,7 +1021,7 @@ function init(scene,product){
   if(setupCar()){
     var carBtns={drive:$('carDriveBtn'),steer:$('carSteerBtn'),door:$('carDoorBtn')};
     Object.keys(carBtns).forEach(function(k){carBtns[k].style.display='';});
-    $('pinfo').textContent=(product?product.partCount:meshes.length)+' 个零件 · 后驱/转向/开门联动 · 拖动旋转';
+    $('pinfo').textContent='后驱/转向/开门联动 · 拖动旋转';
     function carToggle(k){
       if(explodeT>0)animateExplode(0,600);
       if(k==='door'){car.door=!car.door;car.doorTarget=car.door?1:0;}
