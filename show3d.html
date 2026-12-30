@@ -148,7 +148,7 @@ body.embed .hint{display:none}
 <div id="loading"><img id="loadCover" alt=""><div id="loadPct">0%</div><div id="loadBarWrap"><div id="loadBar"></div></div><div id="loadText">正在加载3D模型…</div><div id="loadSub"></div></div>
 <script src="/vendor/three.min.js"></script>
 <script src="/vendor/pako.min.js"></script>
-<script src="js/brick3d-core.js?v=20261230.3"></script>
+<script src="js/brick3d-core.js?v=20261230.4"></script>
 <script>
 (function(){
 'use strict';
@@ -536,9 +536,7 @@ function setupBugatti(){
     // 曲轴后端齿轮 56903 随曲轴转
     if(it.pn==='56903.dat'){
       var bb=bankOf(it);it.link={type:'crank',bank:banks[bb],phase:0};return;}
-    // 左右小风扇 57520 + 中心销，伞齿轮带动，左右镜像方向相反
-    if(it.pn==='57520.dat'||(it.pn==='32062.dat'&&Math.abs(y-133.1)<2&&z>190)){
-      it.link={type:'shaft',center:[x,133.1],ratio:(x<701?1:-1)};return;}
+    // 底部左右 57520 + 中心销 32062：不在动力链上（用户2026-12-30判定不能动），固定
     // 风扇横轴 3706 绕X轴转（65473 是蓝色弯管，固定）
   });
   // 顺十字轴逐链补判（2026-12-30 用户方法：从动力源顺轴追，轴上零件全动）
@@ -613,7 +611,7 @@ function setupBugatti(){
     });
   }
   // 硬规则（2026-12-30 用户定）：所有蓝色零件、管路/弯管/接口/壳体一律固定，零例外。
-  var fixedPipe={'65473.dat':1,'25214.dat':1,'18654.dat':1,'15535.dat':1,'4588.dat':1,'59900.dat':1,
+  var fixedPipe={'57520.dat':1,'65473.dat':1,'25214.dat':1,'18654.dat':1,'15535.dat':1,'4588.dat':1,'59900.dat':1,
     '73111.dat':1,'46667.dat':1,'80271.dat':1,'80272.dat':1};
   meshes.forEach(function(it){
     if(String(it.col)==='1'||String(it.col)==='41'||fixedPipe[it.pn]||
