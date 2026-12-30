@@ -12,6 +12,7 @@
 window.__mpState={loaded:0,total:0,fromCache:false,stage:'下载模型'};
 window.__mpPromise=(function(){
   var no=decodeURIComponent((location.search.match(/no=([^&]+)/)||[])[1]||'1');
+var isEngine=(no==='2'||no==='BUGATTI');
   var base='/api/products/'+encodeURIComponent(no)+'/mpdata.json.gz';
   var url=base;
   var CACHE='show3d-v7';
@@ -153,6 +154,7 @@ body.embed .hint{display:none}
 'use strict';
 var PRODUCTS=[['1','丰田 Supra'],['2','兰博基尼发动机'],['3','小机械狗'],['大耳猴','大耳猴厨房'],['6666','大耳猴6合一']];
 var no=decodeURIComponent((location.search.match(/no=([^&]+)/)||[])[1]||'1');
+var isEngine=(no==='2'||no==='BUGATTI');
 if(/[?&]embed=1/.test(location.search))document.body.classList.add('embed');
 var nav=document.getElementById('products');
 function renderNav(list){nav.innerHTML='';list.forEach(function(p){
@@ -453,6 +455,135 @@ function setupLinkage(){
   return true;
 }
 
+
+/* ---- 布加迪发动机联动（按 IO 真实结构判断，2026-12-30）----
+   结构：左右两排各 6 缸垂直排列（缸轴竖直，x=641/761，z=199~399 间隔40），
+   两根曲轴轴线沿 Z（中心 y=213）；活塞 2851 行程约20（y263↔283），
+   连杆由 2736+59443+22961 拼成，曲柄半径 r=10、连杆长 L=60，相邻缸相位差180°，
+   左右两排同位置缸同相位。动力源为两根曲轴。
+   前端 z=449 链条 3711 共32节，绕四个 94925 链轮：左右曲轴端(640/760,213)、
+   中心轴(701,233)、下轴(701,113)，链轮半径23，全部同向同速（比1）。
+   中心轴带飞轮 65416 与差速器 6589；中心齿轮向上啮合竖排三只 94925
+   (y273反转-1 / y313同向+1 / y353反转-1，中心距40)，顶轴 87083 随转。
+   缸盖 2850b 固定透视，其余机架/管路/排气固定不动。 */
+function setupBugatti(){
+  if(no!=='BUGATTI')return false;
+  CRANK_R=10;ROD_L=60;
+  var banks=[{C:[640.3,213],u:[0,1],w:[-1,0]},{C:[760.3,213],u:[0,1],w:[-1,0]}];
+  function bankOf(it){return Math.abs(it.base[0]-banks[0].C[0])<=Math.abs(it.base[0]-banks[1].C[0])?0:1;}
+  var pistons=meshes.filter(function(it){return it.pn==='2851.dat';});
+  if(pistons.length!==12)return false;
+  pistons.forEach(function(p){
+    var bi=bankOf(p);
+    var phase=p.base[1]>273?0:Math.PI;
+    p.link={type:'piston',bank:banks[bi],phase:phase,P0:p.base.slice()};
+    var Q0=[banks[bi].C[0],213+(phase===0?10:-10),p.base[2]];
+    meshes.forEach(function(it){
+      if(it.link)return;
+      if((it.pn==='2736.dat'||it.pn==='59443.dat'||it.pn==='22961.dat')&&
+         bankOf(it)===bi&&Math.abs(it.base[2]-p.base[2])<3){
+        it.link={type:'rod',bank:banks[bi],phase:phase,Q0:Q0,P0:p.base.slice(),
+          v0:Math.atan2(p.base[1]-Q0[1],p.base[0]-Q0[0])};
+      }else if(it.pn==='32062.dat'&&bankOf(it)===bi&&Math.abs(it.base[2]-p.base[2])<12&&
+         Math.hypot(it.base[0]-banks[bi].C[0],it.base[1]-213)<14){
+        it.link={type:'pin',bank:banks[bi],phase:phase};
+      }
+    });
+  });
+  meshes.forEach(function(it){
+    if(it.link)return;
+    var bi=bankOf(it),bank=banks[bi];
+    var distC=Math.hypot(it.base[0]-bank.C[0],it.base[1]-213);
+    if(it.pn==='2853.dat'||it.pn==='2854.dat'||
+       ((it.pn==='94925.dat'||it.pn==='32062.dat'||it.pn==='4519.dat'||it.pn==='32123a.dat')&&distC<2)){
+      it.link={type:'crank',bank:bank,phase:0};return;
+    }
+    var dc=Math.hypot(it.base[0]-701.1,it.base[1]-233.1);
+    if(dc<2&&(it.pn==='94925.dat'||it.pn==='65416.dat'||it.pn==='4519.dat'||it.pn==='3705.dat'||it.pn==='6589.dat')){
+      it.link={type:'shaft',center:[701.1,233.1],ratio:1};return;
+    }
+    var dl=Math.hypot(it.base[0]-701.1,it.base[1]-113.1);
+    if(dl<2&&(it.pn==='94925.dat'||it.pn==='4519.dat'||it.pn==='3713.dat')){
+      it.link={type:'shaft',center:[701.1,113.1],ratio:1};return;
+    }
+    if(it.pn==='94925.dat'&&Math.abs(it.base[0]-701.1)<2&&it.base[2]>440){
+      var ratios={'273':-1,'313':1,'353':-1};
+      var key=String(Math.round(it.base[1]));
+      if(ratios[key]){it.link={type:'shaft',center:[701.1,it.base[1]],ratio:ratios[key]};return;}
+    }
+    if(it.pn==='87083.dat'&&Math.hypot(it.base[0]-701.1,it.base[1]-353.1)<2){
+      it.link={type:'shaft',center:[701.1,353.1],ratio:-1};return;
+    }
+  });
+  // 链条四链轮外切环路（左曲轴→中心→右曲轴→下轴，顺时针定义，曲轴逆时针转故线速度为负）
+  var centers=[[640.3,213],[701.1,233.1],[760.3,213],[701.1,113.1]];
+  var radii=[23,23,23,23],pts=[];
+  function tangentNormal(P,Q,rp,rq){
+    var d=[Q[0]-P[0],Q[1]-P[1]],dl=Math.hypot(d[0],d[1]);d=[d[0]/dl,d[1]/dl];
+    var a=(rp-rq)/dl,b=Math.sqrt(Math.max(0,1-a*a));
+    return[a*d[0]-b*d[1],a*d[1]+b*d[0]];
+  }
+  for(var i=0;i<4;i++){
+    var A=centers[i],B=centers[(i+1)%4],C2=centers[(i+2)%4];
+    var n=tangentNormal(A,B,radii[i],radii[(i+1)%4]);
+    var n2=tangentNormal(B,C2,radii[(i+1)%4],radii[(i+2)%4]);
+    pts.push([A[0]+radii[i]*n[0],A[1]+radii[i]*n[1]]);
+    pts.push([B[0]+radii[(i+1)%4]*n[0],B[1]+radii[(i+1)%4]*n[1]]);
+    var a1=Math.atan2(n[1],n[0]),a2=Math.atan2(n2[1],n2[0]);
+    var da=(a2-a1)%(Math.PI*2);if(da>0)da-=Math.PI*2;
+    var steps=Math.max(2,Math.round(Math.abs(da)/0.03));
+    for(var s2=1;s2<steps;s2++){var a=a1+da*s2/steps;
+      pts.push([B[0]+radii[(i+1)%4]*Math.cos(a),B[1]+radii[(i+1)%4]*Math.sin(a)]);}
+  }
+  var cum=[0];
+  for(var i2=1;i2<=pts.length;i2++){var p0=pts[i2-1],p1=pts[i2%pts.length];
+    cum.push(cum[i2-1]+Math.hypot(p1[0]-p0[0],p1[1]-p0[1]));}
+  chainLoop={pts:pts,cum:cum,total:cum[pts.length],radius:23,speed:-23};
+  meshes.forEach(function(it){
+    if(it.link||it.pn!=='3711.dat')return;
+    var best=null,bd=1e18;
+    for(var i3=0;i3<pts.length;i3++){
+      var q0=pts[i3],q1=pts[(i3+1)%pts.length];
+      var vx=q1[0]-q0[0],vy=q1[1]-q0[1],vl2=vx*vx+vy*vy||1;
+      var t=Math.max(0,Math.min(1,((it.base[0]-q0[0])*vx+(it.base[1]-q0[1])*vy)/vl2));
+      var px=q0[0]+vx*t,py=q0[1]+vy*t;
+      var dd=Math.hypot(it.base[0]-px,it.base[1]-py);
+      if(dd<bd){bd=dd;best={s:cum[i3]+Math.sqrt(vl2)*t};}
+    }
+    it.link={type:'chain',s0:best.s,P0:it.base.slice()};
+  });
+  var chainItems=meshes.filter(function(it){return it.link&&it.link.type==='chain';})
+    .sort(function(a,b){return a.link.s0-b.link.s0;});
+  if(chainItems.length>2){
+    var total=chainLoop.total,gapIdx=0,gapMax=-1;
+    chainItems.forEach(function(it,i){
+      var nxt=chainItems[(i+1)%chainItems.length];
+      var g=(nxt.link.s0-it.link.s0+total)%total;
+      if(g>gapMax){gapMax=g;gapIdx=i;}
+    });
+    var gapLen=total-16*(chainItems.length-1);
+    var startS=chainItems[(gapIdx+1)%chainItems.length].link.s0;
+    chainItems.forEach(function(it,i){
+      var order=(i-gapIdx-1+chainItems.length)%chainItems.length;
+      it.link.s0=startS+order*16;
+      it.link.nextGap=(order===chainItems.length-1)?gapLen:16;
+      var nxt=chainItems[(i+1)%chainItems.length];
+      it.link.dir0=Math.atan2(nxt.link.P0[1]-it.link.P0[1],nxt.link.P0[0]-it.link.P0[0]);
+    });
+  }
+  linkedItems=meshes.filter(function(it){return it.link;});
+  meshes.forEach(function(it){
+    if(it.pn==='2850b.dat'||it.pn==='2851.dat'){
+      it.origMat=it.mesh.material;
+      var m=it.mesh.material.clone();
+      if(it.pn==='2850b.dat'){m.transparent=true;m.opacity=0.16;m.depthWrite=false;}
+      else{m.emissive=new THREE.Color(0x663311);}
+      it.linkMat=m;
+    }
+  });
+  return linkedItems.length>50;
+}
+
 /* ---- KY7213 绿牛联动（按 IO 真实结构）----
    后驱：L电机99499 → 传动轴24316 → 20齿32269 → 差速器62821b/6589 → 半轴4519/18948/3705 → 后轮，轮速=电机轴×0.71，前轮自由滚动同速。
    转向：舵机99498 → 12齿32270 → 齿条87761左右移 → 前轮偏转，方向盘2819视觉同步。
@@ -607,7 +738,7 @@ function updateLinkage(theta){
       posAttr.needsUpdate=true;nrmAttr.needsUpdate=true;
       M.copy(it.origM);
     }else if(lk.type==='chain'){ // 链节沿三链轮环路行走（下轴 -0.64 倍，顺时针，线速度=0.64×环路半径与链轮同步）
-      var cs=lk.s0+0.64*chainLoop.radius*theta;
+      var cs=lk.s0+(chainLoop.speed!=null?chainLoop.speed:0.64*chainLoop.radius)*theta;
       var cp=chainPointAt(cs),np=chainPointAt(cs+lk.nextGap);
       var dir=Math.atan2(np.pos[1]-cp.pos[1],np.pos[0]-cp.pos[0]); // 弦线方向：本节原点指向下一节原点
       M.makeTranslation(cp.pos[0],cp.pos[1],lk.P0[2])
@@ -762,15 +893,15 @@ function init(scene,product){
   group.position.set(-center.x,-center.y,-center.z);
   var span=Math.max(bounds.size[0],bounds.size[2]);
   camDist=Math.max(520,span*1.55);
-  if(no==='2'){
+  if(isEngine){
     // 发动机按包围球取景，整机完整入画（旧版太近，上下被裁、活塞看不见）
     var radius=0.5*Math.sqrt(bounds.size[0]*bounds.size[0]+bounds.size[1]*bounds.size[1]+bounds.size[2]*bounds.size[2]);
     camDist=radius/Math.sin(19*Math.PI/180)*1.18;
     pivot.position.y=radius*0.22; // 上移避开底部控制面板
   }
   var baseDist=camDist;
-  pivot.rotation.y=no==='2'?-0.85:-0.5;
-  if(no==='2')pivot.rotation.x=0.16;
+  pivot.rotation.y=isEngine?-0.85:-0.5;
+  if(isEngine)pivot.rotation.x=0.16;
   resize();updateCam();
   window.addEventListener('resize',resize);
   var name=product?product.name:('产品 '+no);
@@ -780,7 +911,7 @@ function init(scene,product){
   $('loading').classList.add('hide');
   // 开场动画：自动旋转 + 爆炸一下再合上，立刻看出效果
   // 发动机例外：开场就联动运转，不爆炸、不自动旋转，活塞动作看得清
-  if(no!=='2'&&!/[?&]car=1/.test(location.search))setTimeout(function(){animateExplode(0.85,1400,function(){setTimeout(function(){animateExplode(0,1600);},650);});},450);
+  if(!isEngine&&!/[?&]car=1/.test(location.search))setTimeout(function(){animateExplode(0.85,1400,function(){setTimeout(function(){animateExplode(0,1600);},650);});},450);
   // controls
   var lx=0,ly=0,pinch=0;
   canvas.addEventListener('mousedown',function(e){drag=true;lx=e.clientX;ly=e.clientY;});
@@ -814,7 +945,7 @@ function init(scene,product){
     animateExplode(1,900,function(){setTimeout(function(){animateExplode(0,2600);},350);});
   });
   $('autoBtn').addEventListener('click',function(){autoRotate=!autoRotate;$('autoBtn').classList.toggle('on',autoRotate);});
-  if(setupLinkage()){
+  if(setupLinkage()||setupBugatti()){
     linkageOn=true;setLinkageVisual(true);updateLinkage(0);
     autoRotate=false;$('autoBtn').classList.remove('on');
     var pb=$('pistonBtn');pb.style.display='';pb.classList.add('on');
@@ -852,7 +983,7 @@ function init(scene,product){
       pivot.rotation.y=-0.85;applyCar();
     }
   }
-  $('resetBtn').addEventListener('click',function(){pivot.rotation.set(no==='2'?0.16:0,no==='2'?-0.85:-0.5,0);camDist=baseDist;updateCam();animateExplode(0,800);crankAngle=0;if(no==='2')updateLinkage(0);if(car.ready){car.angle=0;car.steerVal=0;car.doorT=0;car.doorTarget=0;car.door=false;applyCar();}});
+  $('resetBtn').addEventListener('click',function(){pivot.rotation.set(isEngine?0.16:0,isEngine?-0.85:-0.5,0);camDist=baseDist;updateCam();animateExplode(0,800);crankAngle=0;if(isEngine)updateLinkage(0);if(car.ready){car.angle=0;car.steerVal=0;car.doorT=0;car.doorTarget=0;car.door=false;applyCar();}});
   $('themeBtn').addEventListener('click',function(){
     themeIdx=(themeIdx+1)%themes.length;
     document.body.className=themes[themeIdx][0]+(document.body.classList.contains('embed')?' embed':'');
