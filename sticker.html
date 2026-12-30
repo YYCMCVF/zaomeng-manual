@@ -98,7 +98,45 @@ body[data-stage-bg=dark] .peStage{background:#3a3d42}
 .peFoot{display:grid;grid-template-columns:1fr 1.4fr;gap:10px;margin-top:auto}
 @media(max-width:900px){.peBody{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) auto}.peSide{border-left:0;border-top:1px solid #e6e6e6;max-height:46dvh}}
 @media(max-width:900px){.headHint,.brand p{display:none}main{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) auto}aside{border-left:0;border-top:1px solid #e6e6e6;max-height:42dvh}.tabs button{padding:8px 10px;font-size:13px}}
-</style></head><body data-mode="project">
+</style>
+<style id="stickerLoginGateStyle">
+#stickerLoginGate{position:fixed;inset:0;z-index:99999;background:#f6f7f9;display:flex;align-items:center;justify-content:center;font-family:-apple-system,"PingFang SC","Microsoft YaHei",system-ui,sans-serif}
+#stickerLoginGate .box{background:#fff;border:1px solid #e6e6e6;border-radius:16px;padding:28px;width:min(340px,90vw);box-shadow:0 12px 40px rgba(0,0,0,.08)}
+#stickerLoginGate h1{font-size:18px;margin:0 0 4px;color:#1c1e21}
+#stickerLoginGate p{font-size:12px;color:#888;margin:0 0 18px}
+#stickerLoginGate label{display:block;font-size:13px;color:#555;margin-bottom:12px}
+#stickerLoginGate input{width:100%;box-sizing:border-box;margin-top:5px;border:1px solid #d8dbe0;border-radius:10px;padding:10px 12px;font-size:14px}
+#stickerLoginGate button{width:100%;border:0;border-radius:999px;padding:11px;background:#ff7549;color:#fff;font-weight:700;font-size:14px;cursor:pointer}
+#stickerLoginGate .err{color:#d92d20;font-size:12px;min-height:16px;margin:8px 0 0}
+body.sticker-locked>*:not(#stickerLoginGate){visibility:hidden!important}
+</style>
+<script>
+(function(){
+ var HASH="cc5fe494d686cdf217981646410b03505e33d625e6fa89da744bf0d1cf47184e", KEY="stickerLoginOk";
+ function ok(){try{return localStorage.getItem(KEY)===HASH}catch(e){return false}}
+ if(ok())return;
+ document.documentElement.classList.add("sticker-locking");
+ function build(){
+  if(ok())return;
+  document.body.classList.add("sticker-locked");
+  var d=document.createElement("div");d.id="stickerLoginGate";
+  d.innerHTML='<div class="box"><h1>积木贴纸批量工具</h1><p>请输入账号密码</p><label>账号<input id="slUser" autocomplete="username"></label><label>密码<input id="slPass" type="password" autocomplete="current-password"></label><button id="slBtn">登录</button><p class="err" id="slErr"></p></div>';
+  document.body.appendChild(d);
+  async function login(){
+   var u=document.getElementById("slUser").value.trim(), pw=document.getElementById("slPass").value;
+   var buf=await crypto.subtle.digest("SHA-256",new TextEncoder().encode("zaomeng-sticker:"+u+":"+pw));
+   var hex=[...new Uint8Array(buf)].map(b=>b.toString(16).padStart(2,"0")).join("");
+   if(hex===HASH){try{localStorage.setItem(KEY,HASH)}catch(e){} d.remove();document.body.classList.remove("sticker-locked");}
+   else document.getElementById("slErr").textContent="账号或密码不对";
+  }
+  document.getElementById("slBtn").onclick=login;
+  d.addEventListener("keydown",e=>{if(e.key==="Enter")login()});
+  document.getElementById("slUser").focus();
+ }
+ if(document.body)build();else document.addEventListener("DOMContentLoaded",build);
+})();
+</script>
+</head><body data-mode="project">
 <header>
  <div class="brand"><h1>积木贴纸批量工具</h1><p>贴纸图 → Studio 2.0 带贴纸零件（三件套）</p></div>
  <nav class="tabs">
