@@ -12,7 +12,7 @@
 window.__mpState={loaded:0,total:0,fromCache:false,stage:'下载模型'};
 window.__mpPromise=(function(){
   var no=decodeURIComponent((location.search.match(/no=([^&]+)/)||[])[1]||'1');
-var isEngine=(no==='2'||no==='BUGATTI');
+var isEngine=(no==='2'||no==='BUGATTI'||no==='MG71');
   var base='/api/products/'+encodeURIComponent(no)+'/mpdata.json.gz';
   var url=base;
   var CACHE='show3d-v7';
@@ -158,7 +158,7 @@ body.embed .hint{display:none}
 'use strict';
 var PRODUCTS=[['1','丰田 Supra'],['2','兰博基尼发动机'],['3','小机械狗'],['大耳猴','大耳猴厨房'],['6666','大耳猴6合一']];
 var no=decodeURIComponent((location.search.match(/no=([^&]+)/)||[])[1]||'1');
-var isEngine=(no==='2'||no==='BUGATTI');
+var isEngine=(no==='2'||no==='BUGATTI'||no==='MG71');
 if(/[?&]embed=1/.test(location.search))document.body.classList.add('embed');
 var nav=document.getElementById('products');
 function renderNav(list){nav.innerHTML='';list.forEach(function(p){
@@ -626,6 +626,146 @@ function setupBugatti(){
   return linkedItems.length>50;
 }
 
+/* ---- MG71 法拉利发动机联动（从动力输出十字轴顺链判断，2026-12-30）----
+   动力链：左右两根曲轴(x162.9/282.6,y355.6,轴线Z)各带6缸活塞连杆(r=10,L=40,
+   相邻缸相位差180°);前端链条36节绕两曲轴链轮3648b(半径33)+上轴94925
+   (222.7,395.7,半径23)+下轴94925(222.7,235.7,半径23),上下轴同向1.435倍;
+   后端曲轴3648b经12齿伞齿32270(182.7/262.7,315.7,反转-2倍)带动中心轴
+   3648b(222.7,295.7)同向同速,中心轴前端带风扇41530、后端带输出盘组。
+   固定:管路弯管接口壳体框架销、蓝色件、透明缸盖、两侧凸轮轴(无齿轮连接)、
+   进气歧管chang件、57520。零件原色,无高亮无透视。 */
+function setupMG71(){
+  if(no!=='MG71')return false;
+  CRANK_R=10;ROD_L=40;
+  var banks=[{C:[162.9,355.6],u:[0,1],w:[-1,0]},{C:[282.6,355.6],u:[0,1],w:[-1,0]}];
+  function bankOf(it){return Math.abs(it.base[0]-banks[0].C[0])<=Math.abs(it.base[0]-banks[1].C[0])?0:1;}
+  var pistons=meshes.filter(function(it){return it.pn==='2851.dat';});
+  var rods=meshes.filter(function(it){return it.pn==='2852.dat';});
+  if(pistons.length!==12||rods.length!==12)return false;
+  banks.forEach(function(bank,bi){
+    var ux=0,uy=0,n=0;
+    pistons.forEach(function(it){
+      if(bankOf(it)!==bi)return;
+      var dx=it.base[0]-bank.C[0],dy=it.base[1]-bank.C[1],len=Math.hypot(dx,dy)||1;
+      ux+=dx/len;uy+=dy/len;n++;
+    });
+    var len=Math.hypot(ux,uy)||1;
+    bank.u=[ux/len,uy/len];bank.w=[-bank.u[1],bank.u[0]];
+  });
+  rods.forEach(function(it){
+    var bi=bankOf(it),bank=banks[bi],best=null,bd=1e9;
+    pistons.forEach(function(p){
+      if(bankOf(p)!==bi)return;
+      var d=Math.abs(p.base[2]-it.base[2]);if(d<bd){bd=d;best=p;}
+    });
+    var dx=it.base[0]-bank.C[0],dy=it.base[1]-bank.C[1];
+    var phase=Math.atan2(dx*bank.w[0]+dy*bank.w[1],dx*bank.u[0]+dy*bank.u[1]);
+    it.link={type:'rod',bank:bank,phase:phase,Q0:it.base.slice(),P0:best.base.slice(),
+      v0:Math.atan2(best.base[1]-it.base[1],best.base[0]-it.base[0])};
+    best.link={type:'piston',bank:bank,phase:phase,P0:best.base.slice()};
+  });
+  meshes.forEach(function(it){
+    if(it.link)return;
+    var x=it.base[0],y=it.base[1],z=it.base[2];
+    var bi=bankOf(it),bank=banks[bi];
+    var distC=Math.hypot(x-bank.C[0],y-bank.C[1]);
+    // 曲轴本体及轴上件
+    if(distC<2&&(['2853.dat','2854.dat','3705.dat','3706.dat','3648b.dat','6589.dat','18654.dat'].indexOf(it.pn)>=0)){
+      it.link={type:'crank',bank:bank,phase:0};return;
+    }
+    // 连杆大头曲柄销
+    if(it.pn==='32062.dat'){
+      var best=null,bd=1e9;
+      rods.forEach(function(r){
+        var d=Math.hypot(r.base[0]-x,r.base[1]-y)+Math.abs(r.base[2]-z);
+        if(d<bd){bd=d;best=r;}
+      });
+      if(best&&bd<6){it.link={type:'pin',bank:best.link.bank,phase:best.link.phase};return;}
+    }
+    // 上轴(222.7,395.7)链轮轴:94925/87083/18654/32184,同向33/23倍(chang进气歧管固定)
+    if(Math.hypot(x-222.7,y-395.7)<2&&(['94925.dat','87083.dat','18654.dat','32184.dat'].indexOf(it.pn)>=0)){
+      it.link={type:'shaft',center:[222.7,395.7],ratio:33/23};return;
+    }
+    // 下轴(222.7,235.7):94925/32269/3713/32209/39793/32123a,同向33/23倍
+    if(Math.hypot(x-222.7,y-235.7)<2&&z>150&&(['94925.dat','32269.dat','3713.dat','32209.dat','39793.dat','32123a.dat'].indexOf(it.pn)>=0)){
+      it.link={type:'shaft',center:[222.7,235.7],ratio:33/23};return;
+    }
+    // 伞齿惰轮32270+轴3749:反转-2倍
+    if((it.pn==='32270.dat'||it.pn==='3749.dat')&&Math.abs(y-315.7)<2&&z<-140){
+      it.link={type:'shaft',center:[x,315.7],ratio:-2};return;
+    }
+    // 中心轴(222.7,295.7):风扇/盘组/输出轴,同向同速(99773框架板固定)
+    if(Math.hypot(x-222.7,y-295.7)<2&&(['41530.dat','18654.dat','46372.dat','15462.dat','3648b.dat','32123a.dat','11213.dat','5152.dat','79393.dat'].indexOf(it.pn)>=0)){
+      it.link={type:'shaft',center:[222.7,295.7],ratio:1};return;
+    }
+  });
+  // 前端链条四链轮外切环路(左曲轴->上轴->右曲轴->下轴,顺时针序,曲轴逆时针转线速度为负)
+  var centers=[[162.9,355.6],[222.7,395.7],[282.6,355.6],[222.7,235.7]];
+  var radii=[33,23,33,23],pts=[];
+  function tangentNormal(P,Q,rp,rq){
+    var d=[Q[0]-P[0],Q[1]-P[1]],dl=Math.hypot(d[0],d[1]);d=[d[0]/dl,d[1]/dl];
+    var a=(rp-rq)/dl,b=Math.sqrt(Math.max(0,1-a*a));
+    return[a*d[0]-b*d[1],a*d[1]+b*d[0]];
+  }
+  for(var i=0;i<4;i++){
+    var A=centers[i],B=centers[(i+1)%4],C2=centers[(i+2)%4];
+    var n=tangentNormal(A,B,radii[i],radii[(i+1)%4]);
+    var n2=tangentNormal(B,C2,radii[(i+1)%4],radii[(i+2)%4]);
+    pts.push([A[0]+radii[i]*n[0],A[1]+radii[i]*n[1]]);
+    pts.push([B[0]+radii[(i+1)%4]*n[0],B[1]+radii[(i+1)%4]*n[1]]);
+    var a1=Math.atan2(n[1],n[0]),a2=Math.atan2(n2[1],n2[0]);
+    var da=(a2-a1)%(Math.PI*2);if(da>0)da-=Math.PI*2;
+    var steps=Math.max(2,Math.round(Math.abs(da)/0.03));
+    for(var s2=1;s2<steps;s2++){var a=a1+da*s2/steps;
+      pts.push([B[0]+radii[(i+1)%4]*Math.cos(a),B[1]+radii[(i+1)%4]*Math.sin(a)]);}
+  }
+  var cum=[0];
+  for(var i2=1;i2<=pts.length;i2++){var p0=pts[i2-1],p1=pts[i2%pts.length];
+    cum.push(cum[i2-1]+Math.hypot(p1[0]-p0[0],p1[1]-p0[1]));}
+  chainLoop={pts:pts,cum:cum,total:cum[pts.length],radius:33,speed:-33};
+  meshes.forEach(function(it){
+    if(it.link||it.pn!=='3711.dat')return;
+    var best=null,bd=1e18;
+    for(var i3=0;i3<pts.length;i3++){
+      var q0=pts[i3],q1=pts[(i3+1)%pts.length];
+      var vx=q1[0]-q0[0],vy=q1[1]-q0[1],vl2=vx*vx+vy*vy||1;
+      var t=Math.max(0,Math.min(1,((it.base[0]-q0[0])*vx+(it.base[1]-q0[1])*vy)/vl2));
+      var px=q0[0]+vx*t,py=q0[1]+vy*t;
+      var dd=Math.hypot(it.base[0]-px,it.base[1]-py);
+      if(dd<bd){bd=dd;best={s:cum[i3]+Math.sqrt(vl2)*t};}
+    }
+    it.link={type:'chain',s0:best.s,P0:it.base.slice()};
+  });
+  var chainItems=meshes.filter(function(it){return it.link&&it.link.type==='chain';})
+    .sort(function(a,b){return a.link.s0-b.link.s0;});
+  if(chainItems.length>2){
+    var total=chainLoop.total,gapIdx=0,gapMax=-1;
+    chainItems.forEach(function(it,i){
+      var nxt=chainItems[(i+1)%chainItems.length];
+      var g=(nxt.link.s0-it.link.s0+total)%total;
+      if(g>gapMax){gapMax=g;gapIdx=i;}
+    });
+    var gapLen=total-16*(chainItems.length-1);
+    var startS=chainItems[(gapIdx+1)%chainItems.length].link.s0;
+    chainItems.forEach(function(it,i){
+      var order=(i-gapIdx-1+chainItems.length)%chainItems.length;
+      it.link.s0=startS+order*16;
+      it.link.nextGap=(order===chainItems.length-1)?gapLen:16;
+      var nxt=chainItems[(i+1)%chainItems.length];
+      it.link.dir0=Math.atan2(nxt.link.P0[1]-it.link.P0[1],nxt.link.P0[0]-it.link.P0[0]);
+    });
+  }
+  // 硬规则:蓝色件、管路/弯管/接口/壳体/57520一律固定,零例外
+  var fixedPipe={'57520.dat':1,'65473.dat':1,'25214.dat':1,'18654.dat':0,'15535.dat':1,'4588.dat':1,'59900.dat':1,
+    '73111.dat':1,'46667.dat':1,'80271.dat':1,'80272.dat':1};
+  meshes.forEach(function(it){
+    if(String(it.col)==='1'||String(it.col)==='41'||fixedPipe[it.pn]||
+       it.pn.indexOf('71951')===0||it.pn.indexOf('71917')===0)it.link=null;
+  });
+  linkedItems=meshes.filter(function(it){return it.link;});
+  return linkedItems.length>50;
+}
+
 /* ---- KY7213 绿牛联动（按 IO 真实结构）----
    后驱：L电机99499 → 传动轴24316 → 20齿32269 → 差速器62821b/6589 → 半轴4519/18948/3705 → 后轮，轮速=电机轴×0.71，前轮自由滚动同速。
    转向：舵机99498 → 12齿32270 → 齿条87761左右移 → 前轮偏转，方向盘2819视觉同步。
@@ -1005,7 +1145,7 @@ function init(scene,product){
     animateExplode(1,900,function(){setTimeout(function(){animateExplode(0,2600);},350);});
   });
   $('autoBtn').addEventListener('click',function(){autoRotate=!autoRotate;$('autoBtn').classList.toggle('on',autoRotate);});
-  if(setupLinkage()||setupBugatti()){
+  if(setupLinkage()||setupBugatti()||setupMG71()){
     linkageOn=true;setLinkageVisual(true);updateLinkage(0);
     autoRotate=false;$('autoBtn').classList.remove('on');
     var pb=$('pistonBtn');pb.style.display='';pb.classList.add('on');
