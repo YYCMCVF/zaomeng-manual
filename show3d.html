@@ -541,8 +541,8 @@ function setupBugatti(){
     // 左右小风扇 57520 + 中心销，伞齿轮带动，左右镜像方向相反
     if(it.pn==='57520.dat'||(it.pn==='32062.dat'&&Math.abs(y-133.1)<2&&z>190)){
       it.link={type:'shaft',center:[x,133.1],ratio:(x<701?1:-1)};return;}
-    // 风扇横轴 3706 + 轴上伞齿轮 65473(z<140)，绕X轴转
-    if((it.pn==='3706.dat'||it.pn==='65473.dat')&&Math.abs(y-133.1)<2&&z<140){
+    // 风扇横轴 3706 绕X轴转（65473 是蓝色弯管，固定）
+    if(it.pn==='3706.dat'&&Math.abs(y-133.1)<2&&z<140){
       it.link={type:'shaftX',center:[133.1,128.7],ratio:1};return;}
   });
   // 顺十字轴逐链补判（2026-12-30 用户方法：从动力源顺轴追，轴上零件全动）
@@ -557,16 +557,9 @@ function setupBugatti(){
     if((it.pn==='94925.dat'||it.pn==='24316.dat'||it.pn==='3749.dat'||it.pn==='15462.dat')&&
        Math.abs(x-701.1)<2&&y>175&&y<220&&z>135&&z<245){
       it.link={type:'shaftY',center:[701.1,z],ratio:(z<170?1:(z<210?-1:1))};return;}
-    // 链C 风扇横轴漏件：风扇端伞齿65473随风扇轴，横轴盘15535/连接32184绕横轴，尾盘68325组随中心短轴
-    if(it.pn==='65473.dat'&&Math.abs(y-133.1)<2&&z>140){
-      it.link={type:'shaft',center:[x<701?587:812,133.1],ratio:(x<701?1:-1)};return;}
-    // 链E 两侧银色接口轴4519：盘15535/接口18654/4032/25214/杆87994/衬套32123随轴转，伞齿对传力
-    if(it.pn==='4519.dat'&&
-       Math.abs(y-405)<16&&z>275&&z<365&&(x<600||x>800)){
-      it.link={type:'shaft',center:[x<701?549:853,405],ratio:(x<701?1:-1)};return;}
-    if(it.pn==='65473.dat'&&Math.abs(y-388)<3&&Math.abs(z-215)<3){
-      it.link={type:'shaftX',center:[388,215],ratio:(x<701?1:-1)};return;}
-    if((it.pn==='65473.dat'||it.pn==='32062.dat')&&Math.abs(y-392)<3&&Math.abs(z-236)<3){
+    // 链C 已删除：65473 是蓝色弯管不是伞齿，固定不动
+    // 链E 已删除：两侧接口/管路固定不动
+    if(it.pn==='32062.dat'&&Math.abs(y-392)<3&&Math.abs(z-236)<3){
       it.link={type:'shaft',center:[x,392],ratio:(x<701?1:-1)};return;}
   });
   // 链条四链轮外切环路（左曲轴→中心→右曲轴→下轴，顺时针定义，曲轴逆时针转故线速度为负）
@@ -625,6 +618,13 @@ function setupBugatti(){
       it.link.dir0=Math.atan2(nxt.link.P0[1]-it.link.P0[1],nxt.link.P0[0]-it.link.P0[0]);
     });
   }
+  // 硬规则（2026-12-30 用户定）：所有蓝色零件、管路/弯管/接口/壳体一律固定，零例外。
+  var fixedPipe={'65473.dat':1,'25214.dat':1,'18654.dat':1,'15535.dat':1,'4588.dat':1,'59900.dat':1,
+    '73111.dat':1,'46667.dat':1,'80271.dat':1,'80272.dat':1};
+  meshes.forEach(function(it){
+    if(String(it.col)==='1'||String(it.col)==='41'||fixedPipe[it.pn]||
+       it.pn.indexOf('71951')===0||it.pn.indexOf('71917')===0)it.link=null;
+  });
   linkedItems=meshes.filter(function(it){return it.link;});
   meshes.forEach(function(it){
     if(it.pn==='2850b.dat'||it.pn==='2851.dat'){
@@ -825,7 +825,8 @@ function updateLinkage(theta){
     chain:linkedItems.filter(function(i){return i.link.type==='chain';}).length,
     chainLoopTotal:chainLoop?chainLoop.total:0,
     band:linkedItems.filter(function(i){return i.link.type==='band';}).length,
-    pulley:linkedItems.filter(function(i){return i.pn==='57519.dat'&&i.link;}).length};
+    pulley:linkedItems.filter(function(i){return i.pn==='57519.dat'&&i.link;}).length,
+    linkedList:linkedItems.map(function(i){return i.pn+'|'+i.col+'|'+i.link.type;})};
 }
 function updateCam(){
   var dir=new THREE.Vector3(0.42,0.42,1).normalize();
