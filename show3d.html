@@ -148,7 +148,7 @@ body.embed .hint{display:none}
 <div id="loading"><img id="loadCover" alt=""><div id="loadPct">0%</div><div id="loadBarWrap"><div id="loadBar"></div></div><div id="loadText">正在加载3D模型…</div><div id="loadSub"></div></div>
 <script src="/vendor/three.min.js"></script>
 <script src="/vendor/pako.min.js"></script>
-<script src="js/brick3d-core.js?v=20261230.1"></script>
+<script src="js/brick3d-core.js?v=20261230.2"></script>
 <script>
 (function(){
 'use strict';
@@ -532,12 +532,9 @@ function setupBugatti(){
     // 中心轴后段：长轴44294/连接26287/齿轮87408 随中心轴同向
     if((it.pn==='44294.dat'||it.pn==='26287.dat'||it.pn==='87408.dat')&&Math.hypot(x-701.1,y-233.1)<2){
       it.link={type:'shaft',center:[701.1,233.1],ratio:1};return;}
-    // 差速器下方齿轮组(701,193)：与中心轴齿轮啮合反转
-    if((it.pn==='94925.dat'||it.pn==='24316.dat')&&Math.hypot(x-701.1,y-193.1)<2){
-      it.link={type:'shaft',center:[701.1,193.1],ratio:-1};return;}
-    // 后部大齿轮 32072 轴线竖直(Y)，绕Y转
+    // 后部大圆盘 32072 轴线竖直(Y)，上下两盘由四根竖杆连成笼，同向同速
     if(it.pn==='32072.dat'&&Math.abs(x-701.1)<2){
-      it.link={type:'shaftY',center:[701.1,z],ratio:(y<260?1:-1)};return;}
+      it.link={type:'shaftY',center:[701.1,148.7],ratio:1};return;}
     // 曲轴后端齿轮 56903 随曲轴转
     if(it.pn==='56903.dat'){
       var bb=bankOf(it);it.link={type:'crank',bank:banks[bb],phase:0};return;}
@@ -547,6 +544,48 @@ function setupBugatti(){
     // 风扇横轴 3706 + 轴上伞齿轮 65473(z<140)，绕X轴转
     if((it.pn==='3706.dat'||it.pn==='65473.dat')&&Math.abs(y-133.1)<2&&z<140){
       it.link={type:'shaftX',center:[133.1,128.7],ratio:1};return;}
+  });
+  // 顺十字轴逐链补判（2026-12-30 用户方法：从动力源顺轴追，轴上零件全动）
+  meshes.forEach(function(it){
+    if(it.link)return;
+    var x=it.base[0],y=it.base[1],z=it.base[2];
+    // 链A 后端中心竖轴笼：透明罩内四根竖杆30374+衬套3713+顶件37762，绕竖轴(701,149)整组转
+    if((it.pn==='30374.dat'||it.pn==='3713.dat'||it.pn==='37762.dat')&&
+       x>670&&x<732&&z>118&&z<180&&y>195&&y<325){
+      it.link={type:'shaftY',center:[701.1,148.7],ratio:1};return;}
+    // 链A2 竖轴下方三只水平齿轮(z149/189/229)逐只反向，竖轴3749/24316/15462随各自齿轮
+    if((it.pn==='94925.dat'||it.pn==='24316.dat'||it.pn==='3749.dat'||it.pn==='15462.dat')&&
+       Math.abs(x-701.1)<2&&y>175&&y<220&&z>135&&z<245){
+      it.link={type:'shaftY',center:[701.1,z],ratio:(z<170?1:(z<210?-1:1))};return;}
+    // 链B 中心轴差速段漏件：盘32198/衬套32123/3713/连接14720/销43093随中心轴(701,233)转
+    if((it.pn==='32198a.dat'||it.pn==='32123a.dat'||it.pn==='3713.dat'||it.pn==='14720.dat'||it.pn==='43093.dat')&&
+       Math.abs(x-701.1)<2&&y>205&&y<262&&z>215&&z<305){
+      it.link={type:'shaft',center:[701.1,233.1],ratio:1};return;}
+    // 链C 风扇横轴漏件：风扇端伞齿65473随风扇轴，横轴盘15535/连接32184绕横轴，尾盘68325组随中心短轴
+    if(it.pn==='65473.dat'&&Math.abs(y-133.1)<2&&z>140){
+      it.link={type:'shaft',center:[x<701?587:812,133.1],ratio:(x<701?1:-1)};return;}
+    if((it.pn==='15535.dat'||it.pn==='32184.dat')&&Math.abs(y-133.1)<2&&Math.abs(z-128.7)<3){
+      it.link={type:'shaftX',center:[133.1,128.7],ratio:1};return;}
+    if((it.pn==='68325.dat'||it.pn==='32002.dat'||it.pn==='1126.dat'||it.pn==='18674.dat')&&
+       Math.abs(x-701.1)<2&&Math.abs(y-133.1)<3&&z<105){
+      it.link={type:'shaft',center:[701.1,133.1],ratio:1};return;}
+    // 链D 两侧后上横轴87083+衬套3713+伞齿65473绕横轴(y313,z189)，斜置伞齿/销随接口轴
+    if((it.pn==='87083.dat'||it.pn==='3713.dat'||it.pn==='65473.dat')&&Math.abs(y-313.1)<2&&Math.abs(z-188.7)<3){
+      it.link={type:'shaftX',center:[313.1,188.7],ratio:(x<701?1:-1)};return;}
+    if((it.pn==='65473.dat'||it.pn==='32062.dat')&&Math.abs(y-292)<3&&Math.abs(z-188.7)<3){
+      it.link={type:'shaft',center:[x,292],ratio:(x<701?1:-1)};return;}
+    // 链E 两侧银色接口轴4519：盘15535/接口18654/4032/25214/杆87994/衬套32123随轴转，伞齿对传力
+    if((it.pn==='4519.dat'||it.pn==='15535.dat'||it.pn==='18654.dat'||it.pn==='4032a.dat'||
+        it.pn==='25214.dat'||it.pn==='87994.dat'||it.pn==='32123a.dat')&&
+       Math.abs(y-405)<16&&z>275&&z<365&&(x<600||x>800)){
+      it.link={type:'shaft',center:[x<701?549:853,405],ratio:(x<701?1:-1)};return;}
+    if(it.pn==='65473.dat'&&Math.abs(y-388)<3&&Math.abs(z-215)<3){
+      it.link={type:'shaftX',center:[388,215],ratio:(x<701?1:-1)};return;}
+    if((it.pn==='65473.dat'||it.pn==='32062.dat')&&Math.abs(y-392)<3&&Math.abs(z-236)<3){
+      it.link={type:'shaft',center:[x,392],ratio:(x<701?1:-1)};return;}
+    // 链F 两排后端上横轴4519+连接60483+销6536绕横轴(y293,z149)
+    if((it.pn==='4519.dat'||it.pn==='60483.dat'||it.pn==='6536.dat')&&Math.abs(y-293.1)<2&&Math.abs(z-148.7)<3){
+      it.link={type:'shaftX',center:[293.1,148.7],ratio:1};return;}
   });
   // 链条四链轮外切环路（左曲轴→中心→右曲轴→下轴，顺时针定义，曲轴逆时针转故线速度为负）
   var centers=[[640.3,213],[701.1,233.1],[760.3,213],[701.1,113.1]];
@@ -884,7 +923,7 @@ function init(scene,product){
   (scene.parts||[]).forEach(function(p,pi){
     var geo=new THREE.BufferGeometry();
     geo.addAttribute('position',new THREE.BufferAttribute(new Float32Array(p.pos),3));
-    geo.addAttribute('normal',new THREE.BufferAttribute(isHosePart(p)&&p.nrm?new Float32Array(p.nrm):smoothNormals(p.pos,p.idx||[],40),3));
+    geo.addAttribute('normal',new THREE.BufferAttribute(smoothNormals(p.pos,p.idx||[],isHosePart(p)?80:40),3));
     if(p.col)geo.addAttribute('color',new THREE.BufferAttribute(new Float32Array(p.col),3));
     geo.setIndex(new THREE.BufferAttribute(new Uint32Array(p.idx||[]),1));
     geoCache[pi]=geo;
