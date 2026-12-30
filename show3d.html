@@ -148,7 +148,7 @@ body.embed .hint{display:none}
 <div id="loading"><img id="loadCover" alt=""><div id="loadPct">0%</div><div id="loadBarWrap"><div id="loadBar"></div></div><div id="loadText">正在加载3D模型…</div><div id="loadSub"></div></div>
 <script src="/vendor/three.min.js"></script>
 <script src="/vendor/pako.min.js"></script>
-<script src="js/brick3d-core.js?v=20261230.4"></script>
+<script src="js/brick3d-core.js?v=20261230.5"></script>
 <script>
 (function(){
 'use strict';
@@ -901,7 +901,7 @@ function init(scene,product){
   (scene.parts||[]).forEach(function(p,pi){
     var geo=new THREE.BufferGeometry();
     geo.addAttribute('position',new THREE.BufferAttribute(new Float32Array(p.pos),3));
-    geo.addAttribute('normal',new THREE.BufferAttribute(smoothNormals(p.pos,p.idx||[],isHosePart(p)?80:40),3));
+    geo.addAttribute('normal',new THREE.BufferAttribute(isHosePart(p)&&p.nrm&&p.nrm.length===p.pos.length?new Float32Array(p.nrm):smoothNormals(p.pos,p.idx||[],40),3)); // 软管用数据里焊接+面积加权平滑法线，不重算分簇
     if(p.col)geo.addAttribute('color',new THREE.BufferAttribute(new Float32Array(p.col),3));
     geo.setIndex(new THREE.BufferAttribute(new Uint32Array(p.idx||[]),1));
     geoCache[pi]=geo;
