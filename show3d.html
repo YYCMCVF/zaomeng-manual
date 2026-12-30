@@ -964,7 +964,7 @@ function init(scene,product){
   (function(){var pc=product?product.partCount:meshes.length;var d=product&&product.dimensions;var cm=null;
     if(d&&d.widthMm)cm=[d.widthMm/10,d.depthMm/10,d.heightMm/10];
     else if(bounds)cm=[bounds.size[0]*0.04,bounds.size[2]*0.04,bounds.size[1]*0.04];
-    var w=product&&product.weightG;var wt=w?(w>=1000?(w/1000).toFixed(2)+' kg':Math.round(w)+' g'):('约 '+Math.round(pc*1.1)+' g');
+    var w=product&&product.weightG;var wt=w?(w>=1000?(w/1000).toFixed(2)+' kg':(Math.round(w*10)/10)+' g'):('约 '+Math.round(pc*1.1)+' g');
     $('specs').innerHTML='颗粒数 <b>'+pc+'</b> 颗<br>长×宽×高 <b>'+(cm?cm.map(function(v){return v.toFixed(1)}).join(' × ')+' cm':'—')+'</b><br>重量 <b>'+wt+'</b>';})();
   $('pinfo').textContent='拖动旋转 · 拉滑杆看爆炸视图';
   document.title=name+' · 3D交互展示';
