@@ -152,7 +152,7 @@ body.embed .hint{display:none}
 <div id="loading"><img id="loadCover" alt=""><div id="loadPct">0%</div><div id="loadBarWrap"><div id="loadBar"></div></div><div id="loadText">正在加载3D模型…</div><div id="loadSub"></div></div>
 <script src="/vendor/three.min.js"></script>
 <script src="/vendor/pako.min.js"></script>
-<script src="js/brick3d-core.js?v=20261230.6"></script>
+<script src="js/brick3d-core.js?v=20261230.7"></script>
 <script>
 (function(){
 'use strict';
@@ -682,12 +682,12 @@ function setupMG71(){
       });
       if(best&&bd<6){it.link={type:'pin',bank:best.link.bank,phase:best.link.phase};return;}
     }
-    // 上轴(222.7,395.7)链轮轴:94925/87083/18654/32184,同向33/23倍(chang进气歧管固定)
-    if(Math.hypot(x-222.7,y-395.7)<2&&(['94925.dat','87083.dat','18654.dat','32184.dat'].indexOf(it.pn)>=0)){
+    // 上轴(222.7,395.7)链轮轴:94925/87083/18654,同向33/23倍(32184横杆连接件固定,用户2026-12-30红框判定)
+    if(Math.hypot(x-222.7,y-395.7)<2&&(['94925.dat','87083.dat','18654.dat'].indexOf(it.pn)>=0)){
       it.link={type:'shaft',center:[222.7,395.7],ratio:33/23};return;
     }
-    // 下轴(222.7,235.7):94925/32269/3713/32209/39793/32123a,同向33/23倍
-    if(Math.hypot(x-222.7,y-235.7)<2&&z>150&&(['94925.dat','32269.dat','3713.dat','32209.dat','39793.dat','32123a.dat'].indexOf(it.pn)>=0)){
+    // 下轴(222.7,235.7):94925/32269/3713/32209/32123a,同向33/23倍(39793斜连接板+蓝销组固定,用户2026-12-30红框判定)
+    if(Math.hypot(x-222.7,y-235.7)<2&&z>150&&(['94925.dat','32269.dat','3713.dat','32209.dat','32123a.dat'].indexOf(it.pn)>=0)){
       it.link={type:'shaft',center:[222.7,235.7],ratio:33/23};return;
     }
     // 伞齿惰轮32270+轴3749:反转-2倍
@@ -757,7 +757,7 @@ function setupMG71(){
   }
   // 硬规则:蓝色件、管路/弯管/接口/壳体/57520一律固定,零例外
   var fixedPipe={'57520.dat':1,'65473.dat':1,'25214.dat':1,'18654.dat':0,'15535.dat':1,'4588.dat':1,'59900.dat':1,
-    '73111.dat':1,'46667.dat':1,'80271.dat':1,'80272.dat':1};
+    '73111.dat':1,'46667.dat':1,'80271.dat':1,'80272.dat':1,'32184.dat':1,'39793.dat':1};
   meshes.forEach(function(it){
     if(String(it.col)==='1'||String(it.col)==='41'||fixedPipe[it.pn]||
        it.pn.indexOf('71951')===0||it.pn.indexOf('71917')===0)it.link=null;
@@ -1240,7 +1240,7 @@ Promise.all([
   clearInterval(progTimer);
   setLoad(92,'解压模型中…','');
   return yieldUI().then(function(){
-    var scene=JSON.parse(pako.ungzip(new Uint8Array(res[1]),{to:'string'}));
+    var scene=brickDecodeMpData(pako.ungzip(new Uint8Array(res[1])));
     setLoad(97,'生成3D画面中…','');
     return yieldUI().then(function(){return[res[0],scene];});
   });
