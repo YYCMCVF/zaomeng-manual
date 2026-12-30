@@ -5,7 +5,7 @@
    - 摆拍页是本地单文件，sync.py 把本文件整段注入标记之间（离线可用）
    内容：渲染材质/描边/软管判定/平滑法线/影棚环境 + IO 解析/移印贴纸烘焙
    ============================================================ */
-var BRICK3D_CORE_VERSION='20261230.6';
+var BRICK3D_CORE_VERSION='20261230.7';
 function brickIsSilverColor(c,code){
   var name=String((c&&c.name)||'');
   if(/gold|copper|bronze/i.test(name))return false;
@@ -82,6 +82,44 @@ function brickPrintMaterial(THREE,tex){
 }
 function brickPrintVertexMaterial(THREE){
   return new THREE.MeshStandardMaterial({vertexColors:true,roughness:0.2,metalness:0,side:THREE.DoubleSide});
+}
+/* mpdata 解码：旧版纯 JSON 文本；新版 MPB1 分块容器（2026-12-30 MG71 红软管修复）。
+   软管全几何保留不减面，体积靠二进制分块：pos int16 量化 + idx 差分 int32，
+   法线不存，解码时按焊接几何面积加权重算平滑法线（weldSmoothFull 同法）。
+   容器 = 'MPB1' + u32le 头长 + 头 JSON + 二进制块；软管件在头里带 bin 描述。 */
+function brickDecodeMpData(u8){
+  if(!(u8&&u8.length>8&&u8[0]===0x4d&&u8[1]===0x50&&u8[2]===0x42&&u8[3]===0x31)){
+    return JSON.parse(new TextDecoder('utf-8').decode(u8));
+  }
+  var dv=new DataView(u8.buffer,u8.byteOffset,u8.byteLength);
+  var headLen=dv.getUint32(4,true);
+  var scene=JSON.parse(new TextDecoder('utf-8').decode(u8.subarray(8,8+headLen)));
+  var blobOff=8+headLen;
+  (scene.parts||[]).forEach(function(p){
+    if(!p.bin)return;
+    var b=p.bin,verts=b.verts,scale=b.scale||50;
+    var pos=new Float32Array(verts*3);
+    for(var i=0;i<verts*3;i++)pos[i]=dv.getInt16(blobOff+b.posOff+i*2,true)/scale;
+    var idx=new Uint32Array(b.idxCount),prev=0;
+    for(var j=0;j<b.idxCount;j++){prev+=dv.getInt32(blobOff+b.idxOff+j*4,true);idx[j]=prev;}
+    var nrm=new Float32Array(verts*3);
+    for(var t=0;t<idx.length;t+=3){
+      var a=idx[t]*3,bb=idx[t+1]*3,c=idx[t+2]*3;
+      var ux=pos[bb]-pos[a],uy=pos[bb+1]-pos[a+1],uz=pos[bb+2]-pos[a+2];
+      var vx=pos[c]-pos[a],vy=pos[c+1]-pos[a+1],vz=pos[c+2]-pos[a+2];
+      var nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx;
+      nrm[a]+=nx;nrm[a+1]+=ny;nrm[a+2]+=nz;
+      nrm[bb]+=nx;nrm[bb+1]+=ny;nrm[bb+2]+=nz;
+      nrm[c]+=nx;nrm[c+1]+=ny;nrm[c+2]+=nz;
+    }
+    for(var k=0;k<nrm.length;k+=3){
+      var l=Math.hypot(nrm[k],nrm[k+1],nrm[k+2])||1;
+      nrm[k]/=l;nrm[k+1]/=l;nrm[k+2]/=l;
+    }
+    p.pos=pos;p.nrm=nrm;p.idx=idx;p.edge=[];
+    delete p.bin;
+  });
+  return scene;
 }
 /* 贴纸原图纹理设置（三处统一） */
 function brickSetupPrintTexture(THREE,tex,renderer){
