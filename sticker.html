@@ -208,7 +208,7 @@ body.sticker-locked>*:not(#stickerLoginGate){visibility:hidden!important}
    <label class="only-list">磁力模板（可选 .conn/.col）<input type="file" id="tpl" accept=".conn,.col" multiple></label>
    <details><summary>说明：底件库与安装位置</summary>
    底件库 47 种（光面/斜面/弧面/圆/砖板/面板门窗/科技面板），每个自动配磁力 .conn + 碰撞 .col + tex 底件文件；98138/63864/26603/29119 为官方磁力，其余自动生成，首次用请在 Studio 实测吸附。同零件多张贴纸自动生成多个副本编号。<br>
-   下载 zip 解压，把 CustomParts 里面的文件和 connectivity / collider / p 文件夹合并复制到 C:\Users\Administrator\AppData\Local\Stud.io\CustomParts\，重启 Studio，在 Custom Parts 里找。</details>
+   下载 zip 解压，把 CustomParts 里面的 parts / connectivity / collider 文件夹合并复制到 C:\Users\Administrator\AppData\Local\Stud.io\CustomParts\，重启 Studio，在 Custom Parts 里找。</details>
   </section>
  </aside>
 </main>
@@ -895,17 +895,17 @@ $("pack").onclick=async()=>{
   const name=`${prefix}-${part}-${String(i+1).padStart(2,"0")}-${it.name}`.replace(/[^\w\-]/g,"_");
   const png=b64(await it.blob.arrayBuffer());
   const texRef=it.custom?name+"tex.dat":it.base;
-  const dat=`0 FILE ${name}.dat\n0 ${name}\n0 Name: ${name}.dat\n0 Author: ZaomengStickerTool\n0 CustomBrick\n0 PE_TEX_PATH 0\n0 PE_TEX_INFO ${png}\n1 16 0 0 0 1 0 0 0 1 0 0 0 1 ${texRef}\n0 NOFILE\n`;
-  entries.push({name:`CustomParts/${name}.dat`,data:enc.encode(dat)});
+  const dat=`0 FILE ${name}.dat\n0 ${name}\n0 Name: ${name}.dat\n0 Author: ZaomengStickerTool\n0 CustomBrick\n0 FlexibleBrickControlPointUnitLength -1\n0 FlexibleBrickLockedControlPoint \n0 PE_TEX_PATH 0\n0 PE_TEX_INFO ${png}\n1 16 0 0 0 1 0 0 0 1 0 0 0 1 ${texRef}\n0 NOFILE\n`;
+  entries.push({name:`CustomParts/parts/${name}.dat`,data:enc.encode(dat)});
   if(it.custom){
-   entries.push({name:`CustomParts/${name}tex.dat`,data:enc.encode(it.custom.texDat(name))});
-   if(!entries.some(e=>e.name=="CustomParts/p/recttex.dat"))entries.push({name:"CustomParts/p/recttex.dat",data:enc.encode(RECT_TEX)});
+   entries.push({name:`CustomParts/parts/${name}tex.dat`,data:enc.encode(it.custom.texDat(name))});
+   if(!entries.some(e=>e.name=="CustomParts/parts/p/recttex.dat"))entries.push({name:"CustomParts/parts/p/recttex.dat",data:enc.encode(RECT_TEX)});
   }
   const b=it.custom?(it.custom.knownBase?baseByPart[it.custom.knownBase]:it.custom.pseudo):baseByPart[it.base];
-  if(!it.custom&&b&&!entries.some(e=>e.name=="CustomParts/"+it.base)){
-   entries.push({name:"CustomParts/"+it.base,data:enc.encode(texDat(b))});
-   if(!entries.some(e=>e.name=="CustomParts/p/recttex.dat"))entries.push({name:"CustomParts/p/recttex.dat",data:enc.encode(RECT_TEX)});
-   if(b[6]=="disc"&&!entries.some(e=>e.name=="CustomParts/p/disctex.dat")){let dt="0 FILE disctex.dat\n0 Name: disctex.dat\n";for(let k=0;k<16;k++){const a1=k/16*2*Math.PI,a2=(k+1)/16*2*Math.PI;dt+=`3 16 0.000 0.000 0.000 ${Math.cos(a1).toFixed(3)} 0.000 ${Math.sin(a1).toFixed(3)} ${Math.cos(a2).toFixed(3)} 0.000 ${Math.sin(a2).toFixed(3)} 0.500 0.500 ${(0.5+Math.cos(a1)/2).toFixed(3)} ${(0.5+Math.sin(a1)/2).toFixed(3)} ${(0.5+Math.cos(a2)/2).toFixed(3)} ${(0.5+Math.sin(a2)/2).toFixed(3)}\n`}entries.push({name:"CustomParts/p/disctex.dat",data:enc.encode(dt+"0 NOFILE\n")})}
+  if(!it.custom&&b&&!entries.some(e=>e.name=="CustomParts/parts/"+it.base)){
+   entries.push({name:"CustomParts/parts/"+it.base,data:enc.encode(texDat(b))});
+   if(!entries.some(e=>e.name=="CustomParts/parts/p/recttex.dat"))entries.push({name:"CustomParts/parts/p/recttex.dat",data:enc.encode(RECT_TEX)});
+   if(b[6]=="disc"&&!entries.some(e=>e.name=="CustomParts/parts/p/disctex.dat")){let dt="0 FILE disctex.dat\n0 Name: disctex.dat\n";for(let k=0;k<16;k++){const a1=k/16*2*Math.PI,a2=(k+1)/16*2*Math.PI;dt+=`3 16 0.000 0.000 0.000 ${Math.cos(a1).toFixed(3)} 0.000 ${Math.sin(a1).toFixed(3)} ${Math.cos(a2).toFixed(3)} 0.000 ${Math.sin(a2).toFixed(3)} 0.500 0.500 ${(0.5+Math.cos(a1)/2).toFixed(3)} ${(0.5+Math.sin(a1)/2).toFixed(3)} ${(0.5+Math.cos(a2)/2).toFixed(3)} ${(0.5+Math.sin(a2)/2).toFixed(3)}\n`}entries.push({name:"CustomParts/parts/p/disctex.dat",data:enc.encode(dt+"0 NOFILE\n")})}
   }
   const mag=MAGNET[it.custom?(it.custom.knownBase||""):it.base];
   const conn=mag?unb64(mag.conn):(tplConn||(b?genConn(b):null)), col=mag&&mag.col?unb64(mag.col):(tplCol||(b?genCol(b):null));
@@ -2673,7 +2673,7 @@ async function projSaveIo(){
    const part=it.base.replace('tex.dat','').replace('.dat','');
    const name=`${prefix}-${part}-${String(i+1).padStart(2,'0')}-${it.name}`.replace(/[^\w\-]/g,'_');
    const png=b64(await it.blob.arrayBuffer());
-   const dat=`0 FILE ${name}.dat\n0 ${name}\n0 Name: ${name}.dat\n0 Author: ZaomengStickerTool\n0 CustomBrick\n0 PE_TEX_PATH 0\n0 PE_TEX_INFO ${png}\n1 16 0 0 0 1 0 0 0 1 0 0 0 1 ${name}tex.dat\n0 NOFILE\n`;
+   const dat=`0 FILE ${name}.dat\n0 ${name}\n0 Name: ${name}.dat\n0 Author: ZaomengStickerTool\n0 CustomBrick\n0 FlexibleBrickControlPointUnitLength -1\n0 FlexibleBrickLockedControlPoint \n0 PE_TEX_PATH 0\n0 PE_TEX_INFO ${png}\n1 16 0 0 0 1 0 0 0 1 0 0 0 1 ${name}tex.dat\n0 NOFILE\n`;
    const tex=it.custom.texDat(name);
    put(`CustomParts/${name}.dat`,enc.encode(dat));
    put(`CustomParts/${name}tex.dat`,enc.encode(tex));
