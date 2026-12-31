@@ -889,10 +889,10 @@ function texDat(b){
 const RECT_TEX="0 FILE recttex.dat\n0 Rectangle for Texture\n0 Name: recttex.dat\n3 16 -1.000 0.000 1.000 -1.000 0.000 -1.000 1.000 0.000 -1.000 0.000 1.000 0.000 0.000 1.000 0.000\n3 16 -1.000 0.000 1.000 1.000 0.000 -1.000 1.000 0.000 1.000 0.000 1.000 1.000 0.000 1.000 1.000\n0 NOFILE\n";
 $("pack").onclick=async()=>{
  if(!items.length){$("status").textContent="先拖入贴纸图";return}
- const enc=new TextEncoder(),entries=[],prefix=$("prefix").value.trim()||"sticker";
+ const enc=new TextEncoder(),entries=[],prefix=$("prefix").value.trim()||"sticker",uniq=Math.random().toString(36).slice(2,6);
  for(let i=0;i<items.length;i++){const it=items[i];
   const part=it.base.replace("tex.dat","").replace(".dat","");
-  const name=`${prefix}-${part}-${String(i+1).padStart(2,"0")}-${it.name}`.replace(/[^\w\-]/g,"_");
+  const name=`zm-${part}-${String(i+1).padStart(2,"0")}-${uniq}`.replace(/[^\w\-.]/g,"_");
   const png=b64(await it.blob.arrayBuffer());
   const texRef=it.custom?name+"tex.dat":it.base;
   const dat=`0 FILE ${name}.dat\n0 ${name}\n0 Name: ${name}.dat\n0 Author: ZaomengStickerTool\n0 CustomBrick\n0 FlexibleBrickControlPointUnitLength -1\n0 FlexibleBrickLockedControlPoint \n0 PE_TEX_PATH 0\n0 PE_TEX_INFO ${png}\n1 16 0 0 0 1 0 0 0 1 0 0 0 1 ${texRef}\n0 NOFILE\n`;
@@ -2658,7 +2658,7 @@ async function projSaveIo(){
  projStatus('正在生成 IO…');
  try{
   await ensureProjLibs();
-  const enc=new TextEncoder(),prefix=$('prefix').value.trim()||'sticker';
+  const enc=new TextEncoder(),prefix=$('prefix').value.trim()||'sticker',uniq=Math.random().toString(36).slice(2,6);
   const entries=ioUnzipAll(projIoRaw.buf);
   const byEntry=new Map(entries.map(e=>[e.name.toLowerCase(),e]));
   const put=(name,data)=>{const old=byEntry.get(name.toLowerCase());
@@ -2671,7 +2671,7 @@ async function projSaveIo(){
    const it=items[i];
    if(!it.custom||!it.custom.placement)continue;
    const part=it.base.replace('tex.dat','').replace('.dat','');
-   const name=`${prefix}-${part}-${String(i+1).padStart(2,'0')}-${it.name}`.replace(/[^\w\-]/g,'_');
+   const name=`zm-${part}-${String(i+1).padStart(2,'0')}-${uniq}`.replace(/[^\w\-.]/g,'_');
    const png=b64(await it.blob.arrayBuffer());
    const dat=`0 FILE ${name}.dat\n0 ${name}\n0 Name: ${name}.dat\n0 Author: ZaomengStickerTool\n0 CustomBrick\n0 FlexibleBrickControlPointUnitLength -1\n0 FlexibleBrickLockedControlPoint \n0 PE_TEX_PATH 0\n0 PE_TEX_INFO ${png}\n1 16 0 0 0 1 0 0 0 1 0 0 0 1 ${name}tex.dat\n0 NOFILE\n`;
    const tex=it.custom.texDat(name);
