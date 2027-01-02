@@ -152,7 +152,7 @@ body.embed .hint{display:none}
 <div id="loading"><img id="loadCover" alt=""><div id="loadPct">0%</div><div id="loadBarWrap"><div id="loadBar"></div></div><div id="loadText">正在加载3D模型…</div><div id="loadSub"></div></div>
 <script src="/vendor/three.min.js"></script>
 <script src="/vendor/pako.min.js"></script>
-<script src="js/brick3d-core.js?v=20261230.7"></script>
+<script src="js/brick3d-core.js?v=20270102.1"></script>
 <script>
 (function(){
 'use strict';
@@ -1050,7 +1050,7 @@ function init(scene,product){
     if(!matCache[key]){
       matCache[key]=brickMaterial(THREE,c,inst.c,hose,studioEnv,vcol);
     }
-    var mesh=new THREE.Mesh(geo,matCache[key]);
+    var mesh=new THREE.Mesh(geo,matCache[key]);if(hose)mesh.frustumCulled=false;
     var m=inst.m||[1,0,0,0,0,1,0,0,0,0,1,0];
     mesh.matrixAutoUpdate=false;
     mesh.matrix.set(m[0],m[1],m[2],m[3],m[4],m[5],m[6],m[7],m[8],m[9],m[10],m[11],0,0,0,1);
