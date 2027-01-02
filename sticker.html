@@ -260,7 +260,7 @@ body.sticker-locked>*:not(#stickerLoginGate){visibility:hidden!important}
  <select class="only-project" id="ioFormat" title="IO导出格式"><option value="new">新版格式 2.26.9</option><option value="compat">兼容格式 2.25.11</option></select>
  <button class="btn primary only-project" id="projSaveIo">保存为 IO</button>
 </footer>
-<script src="js/brick3d-core.js?v=20261230.7"></script>
+<script src="js/brick3d-core.js?v=20270102.1"></script>
 <script>
 const BASES=[
  // [part,名称,分类,宽格,深格,高LDU,贴图类型,顶面凸点,贴图倾角X,贴图Y,贴图Z]
@@ -946,7 +946,7 @@ function ensureProjLibs(){
   if(!window.THREE)await loadScript('/vendor/three.min.js');
   if(!window.pako)await loadScript('/vendor/pako.min.js');
   if(!window.IO_PRIMS_B64)await loadScript('sticker-io-data.js?v=1');
-  if(typeof buildMpDataFromIo==='undefined')await loadScript('js/brick3d-core.js?v=20261230.7');
+  if(typeof buildMpDataFromIo==='undefined')await loadScript('js/brick3d-core.js?v=20270102.1');
  })();
  return projLibs;
 }
@@ -1073,7 +1073,7 @@ function projBuild(data){
  data.instances.forEach(inst=>{
   const geo=geoCache[inst.p];if(!geo)return;
   const part=data.parts[inst.p],c=data.colors[String(inst.c)]||{hex:'#B0B0B0',alpha:255,name:''};
-  const mesh=new THREE.Mesh(geo,projMaterial(c,inst.c,projIsHose(part))),m=inst.m;
+  const mesh=new THREE.Mesh(geo,projMaterial(c,inst.c,projIsHose(part))),m=inst.m;if(projIsHose(part))mesh.frustumCulled=false;
   mesh.matrixAutoUpdate=false;
   mesh.matrix.set(m[0],m[1],m[2],m[3],m[4],m[5],m[6],m[7],m[8],m[9],m[10],m[11],0,0,0,1);
   projGroup.add(mesh);
