@@ -1722,30 +1722,34 @@ function projAxes(){
  return{u:u.map((x,i)=>x*ca+v[i]*sa),v:v.map((x,i)=>x*ca-u[i]*sa)};
 }
 function projSurfacePatch(){
+ const[W,H]=projStickerSize(),{u,v}=projAxes();
+ return projSurfacePatchFor(projSel,projFace,W,H,u,v,projCenter());
+}
+function projSurfacePatchFor(sel,face,W,H,u,v,c){
  // PartDesigner UV 贴面：贴纸不是一张悬空平面，而是零件自身表面三角面带 UV。
  // 只取朝向点击面法向的表面三角面，按贴纸矩形（刀模尺寸）裁剪；
  // 超出零件轮廓/轮拱/镂空处没有表面面，贴纸自然不显示，不会盖住轮子或悬空。
- const part=projSel&&projSel.part;if(!part||!part.pos||!part.idx||!part.idx.length)return null;
- const[W,H]=projStickerSize(),{u,v}=projAxes(),n=projFace.n,c=projCenter();
+ const part=sel&&sel.part;if(!part||!part.pos||!part.idx||!part.idx.length)return null;
+ const n=face.n;
  const pos=part.pos,idx=part.idx;
  const P=i=>[pos[i*3],-pos[i*3+1],-pos[i*3+2]]; // mp → LDraw
  const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
  const hw=W/2,hh=H/2;
  // 只贴一个面：从点击的三角面出发，只沿共面三角面展开，侧面不包过去。
  let candList=null;
- const seed=projFace.seedTri;
+ const seed=face.seedTri;
  if(seed!=null&&seed>=0&&seed<idx.length/3){
   // 与算面同一展开规则 projExpandFaceTris（曲面渐变+台阶陡桥+共面孤岛），
   // 否则面算满了、贴面片却在台阶处断开，下面一级还是贴不上。
   const{tns,tcs}=projTriData(part);
   const seedN=tns[seed],seedC=tcs[seed];
-  const seedDist=dot([seedC[0]-projFace.center[0],seedC[1]-projFace.center[1],seedC[2]-projFace.center[2]],n);
+  const seedDist=dot([seedC[0]-face.center[0],seedC[1]-face.center[1],seedC[2]-face.center[2]],n);
   const inRange=cent=>{const r=[cent[0]-c[0],cent[1]-c[1],cent[2]-c[2]];
    return Math.abs(dot(r,u))<=hw+40&&Math.abs(dot(r,v))<=hh+40;};
   const islands=[];
   for(let t=0;t<idx.length/3;t++){if(t===seed)continue;
    if(dot(tns[t],seedN)<=0.985)continue;
-   const dist=dot([tcs[t][0]-projFace.center[0],tcs[t][1]-projFace.center[1],tcs[t][2]-projFace.center[2]],n);
+   const dist=dot([tcs[t][0]-face.center[0],tcs[t][1]-face.center[1],tcs[t][2]-face.center[2]],n);
    if(Math.abs(dist-seedDist)>1.2||!inRange(tcs[t]))continue;
    islands.push(t);}
   candList=[...projExpandFaceTris(part,seed,islands,(t,cent)=>inRange(cent))]
@@ -1761,7 +1765,7 @@ function projSurfacePatch(){
    const l=Math.hypot(tn[0],tn[1],tn[2]);if(l<1e-9)continue;tn=tn.map(x=>x/l);
    if(dot(tn,n)<0.985)continue; // 只贴一个面，侧面不包
    const cent=[(a[0]+b[0]+d[0])/3,(a[1]+b[1]+d[1])/3,(a[2]+b[2]+d[2])/3];
-   const dist=dot([cent[0]-projFace.center[0],cent[1]-projFace.center[1],cent[2]-projFace.center[2]],n);
+   const dist=dot([cent[0]-face.center[0],cent[1]-face.center[1],cent[2]-face.center[2]],n);
    if(Math.abs(dist)>1.2)continue;
    candList.push({t,tn});
   }
@@ -1973,25 +1977,138 @@ function projCrossStickerSize(comb){
  return[comb.W*projScale/100*projStretchX/100,
         comb.H*projScale/100*projStretchY/100];
 }
+
+// 跨件贴面数据：每个零件各自取表面三角面带 UV（顺曲面），图案按合并坐标连续。
+// 旧做法预览/整张覆盖是一张 PlaneGeometry 平面，曲面零件上整张浮空（用户截图），
+// 导出也只取锚点零件表面，其余零件贴不上。改后预览、锁定、导出共用这份数据。
+function projCrossFaceFor(c,comb,W,H){
+ const it=c.it;it.mesh.updateWorldMatrix(true,false);
+ const inv=(function(m){var inv=new THREE.Matrix4();return inv.invert?inv.copy(m).invert():inv.getInverse(m)})(it.mesh.matrixWorld);
+ const cLocal=new THREE.Vector3(...comb.center).applyMatrix4(inv);
+ const dirToLocal=dir=>{const d=v3(dir).applyMatrix3(new THREE.Matrix3().getNormalMatrix(inv)).normalize();
+  return[d.x,-d.y,-d.z];};
+ const face={center:[cLocal.x,-cLocal.y,-cLocal.z],n:dirToLocal(comb.N),
+  u:dirToLocal(comb.U),v:dirToLocal(comb.V),
+  faceW:W,faceH:H,faceName:c.face.faceName+'·跨件',seedTri:c.face.seedTri,
+  sizeOverride:[W,H],world:{center:comb.center,u:comb.U,v:comb.V,n:comb.N}};
+ return{face,u:face.u,v:face.v,c:face.center};
+}
+function projCrossPatchData(comb,W,H,parts){
+ const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+ const perPart=[],worldTris=[];
+ for(const c of parts){
+  const{face,u,v}=projCrossFaceFor(c,comb,W,H);
+  const tris=projSurfacePatchFor(c.it,face,W,H,u,v,face.center);
+  perPart.push({c,tris});
+  if(tris)for(const tri of tris){
+   worldTris.push(tri.map(q=>{
+    const mp=new THREE.Vector3(q.p[0],-q.p[1],-q.p[2]).applyMatrix4(c.it.mesh.matrixWorld);
+    const rel=[mp.x-comb.center[0],mp.y-comb.center[1],mp.z-comb.center[2]];
+    return{du:dot(rel,comb.U),dv:dot(rel,comb.V),h:dot(rel,comb.N),uv:q.uv,world:[mp.x,mp.y,mp.z]};
+   }));
+  }
+ }
+ return{perPart,worldTris,bridge:projCrossBridgeTris(comb,W,H,worldTris)};
+}
+// 缝隙桥面：整张覆盖要盖住零件之间的缝。贴纸矩形内、两侧都有零件表面的
+// 空格（缝/孔）补一小片，高度按两侧表面插值，顺曲面走，不是一张平面盖过去。
+// 零件轮廓外（只有一侧有表面）不补，贴纸不悬空伸出零件外。
+function projCrossBridgeTris(comb,W,H,worldTris){
+ if(!worldTris.length)return[];
+ const cell=Math.max(1.5,Math.min(3,Math.max(W,H)/72));
+ const nx=Math.max(1,Math.round(W/cell)),ny=Math.max(1,Math.round(H/cell));
+ const cw=W/nx,ch=H/ny;
+ const triBox=worldTris.map(t=>({t,
+  x0:Math.min(t[0].du,t[1].du,t[2].du),x1:Math.max(t[0].du,t[1].du,t[2].du),
+  y0:Math.min(t[0].dv,t[1].dv,t[2].dv),y1:Math.max(t[0].dv,t[1].dv,t[2].dv)}));
+ const inTri=(x,y,t)=>{
+  const d=(t[1].dv-t[2].dv)*(t[0].du-t[2].du)+(t[2].du-t[1].du)*(t[0].dv-t[2].dv);
+  if(Math.abs(d)<1e-9)return null;
+  const a=((t[1].dv-t[2].dv)*(x-t[2].du)+(t[2].du-t[1].du)*(y-t[2].dv))/d;
+  const b=((t[2].dv-t[0].dv)*(x-t[2].du)+(t[0].du-t[2].du)*(y-t[2].dv))/d;
+  const cc=1-a-b;
+  return(a>=-0.01&&b>=-0.01&&cc>=-0.01)?a*t[0].h+b*t[1].h+cc*t[2].h:null;};
+ const covered=[],height=[];
+ for(let j=0;j<ny;j++){covered.push([]);height.push([]);
+  for(let i=0;i<nx;i++){
+   const x=-W/2+(i+0.5)*cw,y=-H/2+(j+0.5)*ch;
+   let h=null;
+   for(const b of triBox){
+    if(x<b.x0||x>b.x1||y<b.y0||y>b.y1)continue;
+    h=inTri(x,y,b.t);if(h!=null)break;}
+   covered[j].push(h!=null);height[j].push(h);
+  }}
+ const maxGap=Math.max(2,Math.round(12/cell)); // 单侧找表面上限12LDU，缝宽上限约24LDU=9.6mm，再宽不是缝
+ const bridge=[];
+ const hAt=(x,y)=>{
+  // 桥面顶点高度：附近表面采样点反距离插值，顺两侧曲面
+  let sw=0,sh=0;
+  for(const t of worldTris)for(const q of t){
+   const d2=(q.du-x)*(q.du-x)+(q.dv-y)*(q.dv-y);
+   if(d2>400)continue;
+   const w=1/(d2+1);sw+=w;sh+=w*q.h;}
+  return sw?sh/sw:0;};
+ for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){
+  if(covered[j][i])continue;
+  let span=null;
+  for(let d=1;d<=maxGap;d++){
+   const l=i-d>=0&&covered[j][i-d],r=i+d<nx&&covered[j][i+d];
+   if(l&&r){span=2*d;break;}
+   const u2=j-d>=0&&covered[j-d][i],d2=j+d<ny&&covered[j+d][i];
+   if(u2&&d2){span=2*d;break;}
+  }
+  if(span==null)continue; // 只有一侧有表面=零件轮廓外，不补（补了就是锯齿悬空边）
+  const x0=-W/2+i*cw,x1=x0+cw,y0=-H/2+j*ch,y1=y0+ch;
+  const corner=(x,y)=>({du:x,dv:y,h:hAt(x,y)+0.05,
+   uv:[x/W+0.5,0.5-y/H],
+   world:[0,1,2].map(k=>comb.center[k]+comb.U[k]*x+comb.V[k]*y+comb.N[k]*(hAt(x,y)+0.05))});
+  const a=corner(x0,y0),b=corner(x1,y0),cc=corner(x1,y1),d=corner(x0,y1);
+  bridge.push([a,b,cc],[a,cc,d]);
+ }
+ return bridge;
+}
+function projCrossMeshFromTris(tris,tex){
+ const positions=new Float32Array(tris.length*9),uvs=new Float32Array(tris.length*6);
+ tris.forEach((tri,ti)=>tri.forEach((q,k)=>{
+  positions.set([q.p[0],-q.p[1],-q.p[2]],ti*9+k*3);
+  uvs.set(q.uv,ti*6+k*2);}));
+ const geo=new THREE.BufferGeometry();
+ geo.addAttribute('position',new THREE.BufferAttribute(positions,3));
+ geo.addAttribute('uv',new THREE.BufferAttribute(uvs,2));
+ const mesh=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({map:tex,transparent:true,
+  alphaTest:0.05,depthWrite:false,side:THREE.DoubleSide,
+  polygonOffset:true,polygonOffsetFactor:-4,polygonOffsetUnits:-4}));
+ mesh.renderOrder=5;return mesh;
+}
+function projCrossBuildMeshes(comb,W,H,parts,tex){
+ const data=projCrossPatchData(comb,W,H,parts);
+ const meshes=[];
+ for(const{c,tris}of data.perPart){
+  if(!tris||!tris.length)continue;
+  const m=projCrossMeshFromTris(tris,tex);c.it.mesh.add(m);meshes.push(m);}
+ if(data.bridge.length){
+  // 桥面挂锚点零件，几何换算到锚点本地坐标
+  const anchor=parts[0].it;
+  anchor.mesh.updateWorldMatrix(true,false);
+  const inv=(function(m){var inv=new THREE.Matrix4();return inv.invert?inv.copy(m).invert():inv.getInverse(m)})(anchor.mesh.matrixWorld);
+  const tris=data.bridge.map(tri=>tri.map(q=>{
+   const lp=new THREE.Vector3(...q.world).applyMatrix4(inv);
+   return{p:[lp.x,-lp.y,-lp.z],uv:q.uv};}));
+  const m=projCrossMeshFromTris(tris,tex);anchor.mesh.add(m);meshes.push(m);}
+ return{meshes,data};
+}
 function projCrossPreview(){
  projCrossPreviews.forEach(m=>{m.parent&&m.parent.remove(m);m.geometry.dispose();m.material.map&&m.material.map.dispose();m.material.dispose();});
  projCrossPreviews=[];
  if(!peOpen||!projCrossMode||!projImg||projCross.length<2)return; // 只在零件界面预览
  const comb=projCrossCombined();if(!comb)return;
- const anchor=projCross[0];
- // world center -> anchor local mp coords
- const inv=(function(m){var inv=new THREE.Matrix4();return inv.invert?inv.copy(m).invert():inv.getInverse(m)})(anchor.it.mesh.matrixWorld);
- const cLocal=new THREE.Vector3(...comb.center).applyMatrix4(inv);
- const tex=new THREE.Texture(projImg.img);tex.needsUpdate=true;try{tex.anisotropy=Math.min(16,projRenderer?projRenderer.capabilities.getMaxAnisotropy():8);}catch(e){}if(THREE.sRGBEncoding)tex.encoding=THREE.sRGBEncoding;
- const face=anchor.face;
- const toMp=a=>[a[0],-a[1],-a[2]];
- const uM=v3(toMp(face.u)),vM=v3(toMp(face.v)),nM=v3(toMp(face.n));
+ const tex=new THREE.Texture(projImg.img);tex.needsUpdate=true;try{tex.anisotropy=Math.min(16,projRenderer?projRenderer.capabilities.getMaxAnisotropy():8);}catch(e){}tex.premultiplyAlpha=false;if(THREE.RGBAFormat)tex.format=THREE.RGBAFormat;if(THREE.sRGBEncoding)tex.encoding=THREE.sRGBEncoding;
  const[cw,ch]=projCrossStickerSize(comb);
- const mesh=new THREE.Mesh(new THREE.PlaneGeometry(cw,ch),
-  new THREE.MeshBasicMaterial({map:tex,transparent:false,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}));
- mesh.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(uM,vM.clone().negate(),nM));
- mesh.position.copy(cLocal).addScaledVector(nM,0.25);
- anchor.it.mesh.add(mesh);projCrossPreviews.push(mesh);
+ // 预览就是贴好后的样子：逐件顺表面贴合（曲面跟着弯）+缝隙桥面，不再悬空平面
+ const{meshes,data}=projCrossBuildMeshes(comb,cw,ch,projCross,tex);
+ projCrossPreviews=meshes;
+ const miss=data.perPart.filter(x=>!x.tris||!x.tris.length).map(x=>x.c.it.pn);
+ if(miss.length)peStatus('注意：'+miss.join('、')+' 表面不在贴纸范围内，这件贴不上，调整大小或重选面');
 }
 async function projCrossFill(){
  if(!peOpen){projStatus('多选贴纸只能进零件界面贴：先点「进入所选零件贴」');return;}
@@ -2005,17 +2122,9 @@ async function projCrossFill(){
  const parts=projCross.slice(),before=items.length;
  for(const c of parts){
   const it=c.it;
-  it.mesh.updateWorldMatrix(true,false);
-  const inv=(function(m){var inv=new THREE.Matrix4();return inv.invert?inv.copy(m).invert():inv.getInverse(m)})(it.mesh.matrixWorld);
-  const cLocal=new THREE.Vector3(...comb.center).applyMatrix4(inv);
-  const dirToLocal=dir=>{const d=v3(dir).applyMatrix3(new THREE.Matrix3().getNormalMatrix(inv)).normalize();
-   return[d.x,-d.y,-d.z];};
   projSel=it;
-  projFace={center:[cLocal.x,-cLocal.y,-cLocal.z],n:c.face.n,
-   u:dirToLocal(comb.U),v:dirToLocal(comb.V),
-   faceW:W,faceH:H,faceName:c.face.faceName+'·跨件填充',seedTri:c.face.seedTri,
-   sizeOverride:[W,H],
-   world:{center:comb.center,u:comb.U,v:comb.V,n:comb.N}};
+  projFace=projCrossFaceFor(c,comb,W,H).face;
+  projFace.faceName=c.face.faceName+'·跨件填充';
   projImg=img;projScale=100;projRot=0;projAngle=0;projOff=[0,0];projStretchX=100;projStretchY=100;projEditing=-1;projArmed=true;
   projUpdatePreview();
   if(!projPreview){projStatus(it.pn+' 表面不在贴纸范围内，跳过填充');continue;}
@@ -2029,36 +2138,48 @@ async function projCrossFill(){
 }
 async function projCrossApply(){
  if(!peOpen){projStatus('多选贴纸只能进零件界面贴：先点「进入所选零件贴」');return;}
- if(projCross.length<2){projStatus('先多选至少2个零件');return}
- if(!projImg){projStatus('先上传贴纸图');return}
+ if(projCross.length<2){projStatus('先多选至少2个零件');return;}
+ if(!projImg){projStatus('先上传贴纸图');return;}
  const comb=projCrossCombined();if(!comb)return;
  const anchor=projCross[0],sel=anchor.it;
- // combined center world -> anchor local LDraw coords
- const inv=(function(m){var inv=new THREE.Matrix4();return inv.invert?inv.copy(m).invert():inv.getInverse(m)})(sel.mesh.matrixWorld);
- const cLocal=new THREE.Vector3(...comb.center).applyMatrix4(inv);
- const savedFace=JSON.parse(JSON.stringify(anchor.face));
- savedFace.center=[cLocal.x,-cLocal.y,-cLocal.z];
  const[cw,ch]=projCrossStickerSize(comb);
- savedFace.crossW=cw;savedFace.crossH=ch;
+ const parts=projCross.slice();
  const pnClean=String(sel.pn).replace(/\s+copy(\s+\d+)?$/i,'').replace(/\.dat$/i,'');
  const known=BASES.find(b=>b[0].toLowerCase()===pnClean.toLowerCase());
  const img=projImg;
  const keepSel=projSel;projSel=sel;const pseudo=known?null:projPseudoBase();projSel=keepSel;
+ // 锁定层就是预览的顺形贴面+桥面（预览已按当前大小建好）；没有预览才重建
+ if(!projCrossPreviews.length)projCrossPreview();
+ const locked=projCrossPreviews;projCrossPreviews=[];
  items.push({blob:img.blob,name:img.name,base:known?known[0]+'tex.dat':pnClean+'tex.dat',
-  match:'跨件整张覆盖 · '+projCross.map(c=>c.it.pn).join('+')+' · '+(cw*0.4).toFixed(1)+'×'+(ch*0.4).toFixed(1)+'mm 不切分盖缝',
+  match:'跨件整张覆盖 · '+parts.map(c=>c.it.pn).join('+')+' · '+(cw*0.4).toFixed(1)+'×'+(ch*0.4).toFixed(1)+'mm 顺形盖缝',
   custom:{pn:sel.pn,knownBase:known?known[0]+'tex.dat':null,pseudo,
    placement:sel.inst&&sel.inst.mLdr?{pn:sel.inst.pn||sel.pn,mLdr:sel.inst.mLdr.slice(),color:sel.inst.color}:null,
-   texDat:(name)=>{const ks=projSel,kf=projFace,kr=projRot,ki=projImg,ksx=projStretchX,ksy=projStretchY;
-    projSel=sel;projFace=savedFace;projRot=0;projImg=img;projStretchX=100;projStretchY=100;
-    const out=projTexDat(name);
-    projSel=ks;projFace=kf;projRot=kr;projImg=ki;projStretchX=ksx;projStretchY=ksy;return out;}}});
+   texDat:(name)=>{
+    // 导出：全部零件的表面贴面+桥面，换算到锚点零件本地坐标写进一个 tex dat，
+    // 格式与单件相同（type3+UV），保存 IO 后重开整张都在，不只剩锚点那块。
+    const data=projCrossPatchData(comb,cw,ch,parts);
+    sel.mesh.updateWorldMatrix(true,false);
+    const inv=(function(m){var inv=new THREE.Matrix4();return inv.invert?inv.copy(m).invert():inv.getInverse(m)})(sel.mesh.matrixWorld);
+    const toAnchorLocal=q=>{
+     const lp=new THREE.Vector3(...q.world).applyMatrix4(inv);
+     return{p:[lp.x,-lp.y,-lp.z],uv:q.uv};};
+    const tris=[...data.worldTris,...data.bridge].map(tri=>tri.map(toAnchorLocal));
+    const partFile=/\.dat$/i.test(pnClean)?pnClean:pnClean+'.dat';
+    const f=x=>x.toFixed(6);
+    const texLines=tris.map(tri=>'3 16 '+tri.map(q=>q.p.map(f).join(' ')).join(' ')
+     +' '+tri.map(q=>q.uv.map(f).join(' ')).join(' ')).join('\n');
+    return '0 FILE '+name+'tex.dat\n0 '+name+' 贴纸面\n0 Name: '+name+'tex.dat\n0 CustomBrick\n0 FlexibleBrickControlPointUnitLength -1\n0 FlexibleBrickLockedControlPoint \n'
+     +'1 16 0.000000 0.000000 0.000000 1.000000 0.000000 0.000000 0.000000 1.000000 0.000000 0.000000 0.000000 1.000000 '+partFile+'\n'
+     +texLines+'\n0 NOFILE\n';
+   }}});
  const crossItem=items[items.length-1];
- crossItem._lockedMeshes=projCrossPreviews;projCrossPreviews=[];
+ crossItem._lockedMeshes=locked;
  projArmed=false;projLibArmed=false;
  projCross=[];projItems.forEach(x=>{if(x.mesh.material.emissive)x.mesh.material.emissive.setHex(0x000000)});
  projCrossMode=false;$('projCrossToggle').textContent='多选零件：关';$('projCrossToggle').classList.remove('on');projSyncEnterCross();
  peClose(true);render();
- projStatus('跨件已锁定：一张贴纸盖住零件缝隙不切分，共 '+items.length+' 张。点其他零件不会消失，清单可删。');
+ projStatus('跨件已锁定：一张贴纸顺每个零件表面贴合、盖住缝隙不切分，共 '+items.length+' 张。点其他零件不会消失，清单可删。');
 }
 function renderProjLib(){
  const el=$('projLib');
@@ -2293,19 +2414,21 @@ function peUpdateCam(){if(!peCam)return;const o=peOrbit,sp=Math.sin(o.pol);
  peCam.position.set(o.tx+o.dist*sp*Math.sin(o.az),o.ty+o.dist*Math.cos(o.pol),o.tz+o.dist*sp*Math.cos(o.az));
  peCam.lookAt(o.tx,o.ty,o.tz);}
 function peDisposeClone(m){if(!m)return;m.parent&&m.parent.remove(m);
- if(m.geometry&&m.userData.ownGeo)m.geometry.dispose();
- if(m.material)m.material.dispose();}
+ m.traverse(o=>{if(o.geometry&&o.userData.ownGeo)o.geometry.dispose();
+  if(o.material)o.material.dispose();});}
 function peSyncPreview(){
  if(!peOpen||!peMesh)return;
  peDisposeClone(pePreview);pePreview=null;
  if(projCrossMode){
   if(!projCrossPreviews.length||!projCross.length)return;
-  const src=projCrossPreviews[0];src.updateMatrix();
-  const mesh=new THREE.Mesh(src.geometry.clone(),src.material.clone());
-  mesh.userData.ownGeo=true;mesh.renderOrder=5;mesh.matrixAutoUpdate=false;
-  projCross[0].it.mesh.updateWorldMatrix(true,false);
-  mesh.matrix.multiplyMatrices(projCross[0].it.mesh.matrixWorld,src.matrix);
-  peGroup.add(mesh);pePreview=mesh;return;
+  const group=new THREE.Group();
+  for(const src of projCrossPreviews){
+   const mesh=new THREE.Mesh(src.geometry.clone(),src.material.clone());
+   mesh.userData.ownGeo=true;mesh.renderOrder=5;mesh.matrixAutoUpdate=false;
+   src.parent.updateWorldMatrix(true,false);
+   mesh.matrix.copy(src.parent.matrixWorld);
+   group.add(mesh);}
+  peGroup.add(group);pePreview=group;return;
  }
  if(!projPreview)return;
  const mesh=new THREE.Mesh(projPreview.geometry.clone(),projPreview.material.clone());
