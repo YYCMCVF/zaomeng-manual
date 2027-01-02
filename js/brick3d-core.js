@@ -5,7 +5,7 @@
    - 摆拍页是本地单文件，sync.py 把本文件整段注入标记之间（离线可用）
    内容：渲染材质/描边/软管判定/平滑法线/影棚环境 + IO 解析/移印贴纸烘焙
    ============================================================ */
-var BRICK3D_CORE_VERSION='20261230.7';
+var BRICK3D_CORE_VERSION='20270102.1';
 function brickIsSilverColor(c,code){
   var name=String((c&&c.name)||'');
   if(/gold|copper|bronze/i.test(name))return false;
@@ -22,7 +22,7 @@ function brickIsMetalColor(c,code){
 }
 function brickIsHosePart(part){
   var pn=String((part&&part.pn)||'');
-  if(/hose|tube|ribbed|flex|71949|71944|72853|71951|71917|57719|32278|78c10|57519|57539|rb-57519-3713/i.test(pn))return true;
+  if(/hose|tube|ribbed|flex|71949|71944|72853|71951|71917|57719|32278|32235|32202|softaxle|78c10|57519|57539|rb-57519-3713/i.test(pn))return true;
   // 无原生描边且面数极多的弯曲件（软管类）同样处理，避免自动补描边画乱、软管破损感
   return !(part&&part.edge&&part.edge.length)&&!!(part&&part.idx&&part.idx.length/3>15000);
 }
@@ -211,6 +211,11 @@ function primLines(name,preferLow){
 function sectionLines(sections,name,preferLow){
  var k=String(name||'').toLowerCase();
  if(k&&Object.prototype.hasOwnProperty.call(sections,k)&&sections[k])return sections[k];
+ // 软轴32235/32202修复(2027-01-02): 杆身引用 __flexiblesubmodel_rope copy 4 copy 4
+ // 与小节名 copy 4 对不上,杆身整段被丢只剩端头。柔性子模型逐层剥 copy 后缀匹配。
+ if(k.indexOf('__flexiblesubmodel')>=0){var kk=k;
+  while(/\s+copy(\s+\d+)?$/.test(kk)){kk=kk.replace(/\s+copy(\s+\d+)?$/,'');
+   if(Object.prototype.hasOwnProperty.call(sections,kk)&&sections[kk])return sections[kk];}}
  return primLines(k,preferLow);}
 const CONVERTER_VERSION=10;
 const VERTEX_BUDGET=200000, DECIMATE_TARGET=60000;
@@ -546,9 +551,11 @@ function roundTo(v, d) {
  * 顶点焊接 + 坐标取整（与历史 mp.json 一致：按 (位置|法线) 去重、坐标 4 位小数）。
  * 显著缩小 mpdata 体积（约 1/3），且不影响外观。
  */
-function weldVertices(pos, nrm) {
+function weldVertices(pos, nrm, idx) {
+  // 软轴修复: 必须沿用传入 idx。旧版忽略 idx 按汤顺序重建,orientByVolume 的
+  // 翻正丢失,32202 面朝内被背面剔除成扁带。
   const map = new Map();
-  const op = [], on = [], oi = new Array(pos.length / 3);
+  const op = [], on = [], remap = new Array(pos.length / 3);
   for (let v = 0; v < pos.length / 3; v++) {
     // 3 位小数 ≈ 1/1000 LDU（亚毫米），外观无差，但显著压缩 mpdata 体积（约 -20%）。
     const x = roundTo(pos[v * 3], 3), y = roundTo(pos[v * 3 + 1], 3), z = roundTo(pos[v * 3 + 2], 3);
@@ -556,8 +563,9 @@ function weldVertices(pos, nrm) {
     const key = x + ',' + y + ',' + z + '|' + nx + ',' + ny + ',' + nz;
     let ni = map.get(key);
     if (ni === undefined) { ni = op.length / 3; map.set(key, ni); op.push(x, y, z); on.push(nx, ny, nz); }
-    oi[v] = ni;
+    remap[v] = ni;
   }
+  const oi = idx ? idx.map(function (v) { return remap[v]; }) : remap;
   return { pos: op, nrm: on, idx: oi };
 }
 
@@ -730,9 +738,48 @@ function flattenGeometry(sections, partName, opts) {
 
   if (!sectionLines(sections, partName)) return null;
   walk(partName, FLIP, 0, false, preferLow);
+  // 软轴兜底(2027-01-02): 杆身网格缺失/为空/没罩住两端时,按
+  // FlexibleBrickControlPoint 路径生成16边均匀圆管,两端延伸进端头。
+  (function flexTubeFallback(){
+    const lines=sectionLines(sections,partName)||[];
+    const cps=[];
+    for(const raw of lines){const m=String(raw).match(/^0\s+FlexibleBrickControlPoint\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)/);
+      if(m)cps.push([+m[1],-+m[2],+m[3]]);} // 转到几何坐标(FLIP后)
+    if(cps.length<2)return;
+    let mn=[1e9,1e9,1e9],mx=[-1e9,-1e9,-1e9];
+    for(let i=0;i<pos.length;i+=3)for(let a=0;a<3;a++){mn[a]=Math.min(mn[a],pos[i+a]);mx[a]=Math.max(mx[a],pos[i+a]);}
+    const covered=[cps[0],cps[cps.length-1]].every(function(q){
+      return q.every(function(v,a){return v>=mn[a]-14&&v<=mx[a]+14;});});
+    if(tris>1000&&covered)return;
+    const pts=cps.slice();
+    function ext(a,b,d){const v=[a[0]-b[0],a[1]-b[1],a[2]-b[2]];const l=Math.hypot(v[0],v[1],v[2])||1;
+      return [a[0]+v[0]/l*d,a[1]+v[1]/l*d,a[2]+v[2]/l*d];}
+    pts.unshift(ext(cps[0],cps[1],10));pts.push(ext(cps[cps.length-1],cps[cps.length-2],10));
+    const R=1.7,SEG=16,rings=[];
+    let up=[0,0,1];
+    for(let i=0;i<pts.length;i++){
+      const a=pts[Math.max(0,i-1)],b=pts[Math.min(pts.length-1,i+1)];
+      let t=[b[0]-a[0],b[1]-a[1],b[2]-a[2]];const tl=Math.hypot(t[0],t[1],t[2])||1;t=t.map(function(v){return v/tl;});
+      let n1=[t[1]*up[2]-t[2]*up[1],t[2]*up[0]-t[0]*up[2],t[0]*up[1]-t[1]*up[0]];
+      let nl=Math.hypot(n1[0],n1[1],n1[2]);
+      if(nl<0.01){up=[0,1,0];n1=[t[1]*up[2]-t[2]*up[1],t[2]*up[0]-t[0]*up[2],t[0]*up[1]-t[1]*up[0]];nl=Math.hypot(n1[0],n1[1],n1[2])||1;}
+      n1=n1.map(function(v){return v/nl;});
+      const n2=[t[1]*n1[2]-t[2]*n1[1],t[2]*n1[0]-t[0]*n1[2],t[0]*n1[1]-t[1]*n1[0]];
+      up=n2;
+      const ring=[];
+      for(let k=0;k<SEG;k++){const th=k/SEG*Math.PI*2,co=Math.cos(th),si=Math.sin(th);
+        ring.push([pts[i][0]+R*(co*n1[0]+si*n2[0]),pts[i][1]+R*(co*n1[1]+si*n2[1]),pts[i][2]+R*(co*n1[2]+si*n2[2])]);}
+      rings.push(ring);
+    }
+    for(let i=0;i<rings.length-1;i++)for(let k=0;k<SEG;k++){
+      const k2=(k+1)%SEG;
+      emit(rings[i][k],rings[i+1][k],rings[i+1][k2],false);
+      emit(rings[i][k],rings[i+1][k2],rings[i][k2],false);
+    }
+  })();
   if (!tris) return null;
   orientByVolume(pos, nrm, idx);
-  const w = weldVertices(pos, nrm);
+  const w = weldVertices(pos, nrm, idx);
   return { pn: partName, pos: w.pos, nrm: w.nrm, idx: w.idx, edge: edge, texTris: texTris };
 }
 
@@ -1006,6 +1053,7 @@ function buildMpDataFromIo(entries, opts) {
         if (dx*dx + dy*dy + dz*dz > 0.0001) e7.push(Math.round(ea[ei]*100)/100,Math.round(ea[ei+1]*100)/100,Math.round(ea[ei+2]*100)/100,Math.round(ea[ei+3]*100)/100,Math.round(ea[ei+4]*100)/100,Math.round(ea[ei+5]*100)/100);
       }
       const partOut = { pn: key, pos: c.pos, nrm: c.nrm, idx: c.idx, edge: e7 };
+      if (brickIsHosePart(partOut)) partOut.flex = true; // 软轴/软管标记贯通渲染端
       if (c.print) partOut.print = c.print;
       partsLib.push(partOut);
       list.push(partsLib.length - 1);
